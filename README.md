@@ -50,10 +50,14 @@ Teknisk er det laget på samme måte som UniFi Spec: ren PHP med SQLite, ingen C
 1. **Admin → Modeller:** legg inn modellene dere leier ut (f.eks. FortiGate 40F, USW-Pro-Max-24-PoE, U7-Pro-XG) med pris per måned.
 2. **Kunder → Ny kunde:** kundenummer foreslås automatisk (neste ledige, kan overstyres). Legg til én eller flere siter.
 3. **Utstyr → Registrer utstyr:** lim inn serienumre, ett per linje, eventuelt med MAC bak. Utstyret legges på lager eller rett ut på en site.
-4. **Site → Legg til utstyr:** velg enheter fra lager og sett startdato.
+4. **Site → Legg til utstyr:** plukk fra lager og sett startdato. Skriv antall per modell (de som har ligget lengst på lager plukkes først), skann eller lim inn serienumrene på boksene du tar med, eller kryss av enkeltenheter. Det kan også startes fra **Lager → Plukk fra lager**.
 5. **Flytte:** kryss av enheter på en site (eller åpne én enhet) og velg «Flytt / hent inn». Velg ny site, eller lager, RMA eller utrangert. Gammel plassering lukkes og ny åpnes med samme dato. Flytting kan også gå til en annen kunde.
 
 Datoen for en flytting kan ikke være før forrige plassering startet. Da holder historikken seg konsistent.
+
+### Vareregister (valgfritt)
+
+Lageret kan brukes som vareregister: registrer for eksempel 50 brannmurer på lager ved varemottak (**Lager → Registrer varer på lager**, eller CSV-import uten kundenr og site), og plukk fra listen når utstyr skal ut. Det er valgfritt per kunde. Utstyr kan like gjerne registreres rett på en site uten å gå via lager.
 
 ### Søk
 

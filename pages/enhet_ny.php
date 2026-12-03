@@ -52,7 +52,7 @@ page_head('Registrer utstyr', 'utstyr');
   <?php if ($err): ?><div class="flash err"><?= h($err) ?></div><?php endif; ?>
   <div class="grid">
     <label class="wide">Modell <?= select('model_id', $models, $f['model_id'], 'Velg modell', 'required') ?></label>
-    <label class="wide">Serienummer, ett per linje. MAC kan stå bak, f.eks. «FGT40FTK2209ABCD 04:d5:90:12:34:56»
+    <label class="wide">Serienummer, ett per linje. MAC kan stå bak, f.eks. «FGT40FTK2209ABCD 04:d5:90:12:34:56». Lim gjerne inn rett fra pakkseddel eller skanner.
       <textarea name="lines" rows="6" class="mono" required><?= h($f['lines']) ?></textarea></label>
     <label>Innkjøpt <input type="date" name="purchased_on" value="<?= h($f['purchased_on']) ?>"></label>
     <label>Garanti til <input type="date" name="warranty_until" value="<?= h($f['warranty_until']) ?>"></label>

@@ -39,3 +39,15 @@ if (themeBtn) {
     try { localStorage.setItem('naas-theme', r.dataset.theme); } catch (e) {}
   });
 }
+
+// Filtrer rader i en tabell mens man skriver (data-filter="#id-på-beholder")
+document.querySelectorAll('[data-filter]').forEach((input) => {
+  const box = document.querySelector(input.dataset.filter);
+  if (!box) return;
+  input.addEventListener('input', () => {
+    const q = input.value.toLowerCase().replace(/[:\-.]/g, '');
+    box.querySelectorAll('tbody tr').forEach((tr) => {
+      tr.hidden = q !== '' && !tr.textContent.toLowerCase().replace(/[:\-.]/g, '').includes(q);
+    });
+  });
+});
