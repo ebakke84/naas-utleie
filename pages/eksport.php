@@ -1,0 +1,63 @@
+<?php
+// CSV-eksport (semikolon og UTF-8 med BOM, så filen åpnes riktig i norsk Excel)
+$type = get('type');
+
+function csv_out(string $name, array $head, iterable $rows): never {
+    header('Content-Type: text/csv; charset=utf-8');
+    header('Content-Disposition: attachment; filename="' . $name . '-' . date('Y-m-d') . '.csv"');
+    header('Cache-Control: no-store');
+    $o = fopen('php://output', 'w');
+    fwrite($o, "\xEF\xBB\xBF");
+    fputcsv($o, $head, ';', '"', '');
+    foreach ($rows as $r) {
+        // Hindre formel-injeksjon i Excel
+        $r = array_map(fn($v) => is_string($v) && $v !== '' && strpbrk($v[0], "=+-@\t\r") !== false ? "'" . $v : $v, array_values($r));
+        fputcsv($o, $r, ';', '"', '');
+    }
+    fclose($o);
+    exit;
+}
+
+if ($type === 'kunder') {
+    audit('eksport', 'kunde', null, 'Eksporterte kundeliste');
+    csv_out('kunder', ['Kundenr', 'Navn', 'Org.nr', 'Kontaktperson', 'E-post', 'Telefon', 'Status', 'Aktive siter', 'Enheter utplassert'],
+        q("SELECT c.number, c.name, c.org_nr, c.contact_name, c.email, c.phone, c.status,
+            (SELECT COUNT(*) FROM sites s WHERE s.customer_id = c.id AND s.active = 1),
+            (SELECT COUNT(*) FROM devices d JOIN sites s ON s.id = d.site_id WHERE s.customer_id = c.id AND d.status = 'utplassert')
+           FROM customers c ORDER BY c.number"));
+}
+
+if ($type === 'utstyr') {
+    $where = []; $args = [];
+    if ($v = (int)get('kunde')) { $where[] = 'c.id = ?'; $args[] = $v; }
+    if ($v = (int)get('site')) { $where[] = 's.id = ?'; $args[] = $v; }
+    if ($v = (int)get('type_id')) { $where[] = 't.id = ?'; $args[] = $v; }
+    if ($v = (int)get('modell')) { $where[] = 'm.id = ?'; $args[] = $v; }
+    if (isset(DEVICE_STATUS[get('status')])) { $where[] = 'd.status = ?'; $args[] = get('status'); }
+    if (($v = get('q')) !== '') { $where[] = '(d.serial LIKE ? OR m.name LIKE ? OR d.mac LIKE ?)'; array_push($args, "%$v%", "%$v%", "%$v%"); }
+    $rows = q("SELECT c.number, c.name AS customer, s.name AS site, s.address, s.city, t.name AS type, m.vendor, m.name AS model, m.sku,
+            d.serial, d.mac, d.asset_tag, d.status, d.since, d.purchased_on, d.warranty_until, m.monthly_price
+        FROM devices d JOIN models m ON m.id = d.model_id JOIN device_types t ON t.id = m.type_id
+        LEFT JOIN sites s ON s.id = d.site_id LEFT JOIN customers c ON c.id = s.customer_id"
+        . ($where ? ' WHERE ' . implode(' AND ', $where) : '') . ' ORDER BY c.number, s.name, t.sort, m.name, d.serial', $args);
+    foreach ($rows as &$r) {
+        $r['status'] = DEVICE_STATUS[$r['status']] ?? $r['status'];
+        $r['monthly_price'] = $r['monthly_price'] === null ? '' : number_format((float)$r['monthly_price'], 2, ',', '');
+    }
+    unset($r);
+    audit('eksport', 'enhet', null, 'Eksporterte ' . count($rows) . ' enheter');
+    csv_out('utstyr', ['Kundenr', 'Kunde', 'Site', 'Adresse', 'Sted', 'Type', 'Produsent', 'Modell', 'SKU', 'Serienummer', 'MAC', 'Inventarnr',
+        'Status', 'Siden', 'Innkjøpt', 'Garanti til', 'Pris/mnd'], $rows);
+}
+
+if ($type === 'historikk' && can('admin')) {
+    audit('eksport', 'plassering', null, 'Eksporterte full historikk');
+    csv_out('historikk', ['Serienummer', 'Type', 'Modell', 'Status', 'Kundenr', 'Kunde', 'Site', 'Fra', 'Til', 'Utført av', 'Kommentar'],
+        q('SELECT d.serial, t.name, m.name, p.status, c.number, c.name, s.name, p.from_date, p.to_date, u.name, p.comment
+           FROM placements p JOIN devices d ON d.id = p.device_id JOIN models m ON m.id = d.model_id JOIN device_types t ON t.id = m.type_id
+           LEFT JOIN sites s ON s.id = p.site_id LEFT JOIN customers c ON c.id = s.customer_id LEFT JOIN users u ON u.id = p.user_id
+           ORDER BY d.serial, p.from_date, p.id'));
+}
+
+http_response_code(400);
+exit('Ukjent eksport.');
