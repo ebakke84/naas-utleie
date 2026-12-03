@@ -1,0 +1,170 @@
+# NaaS Utleie
+
+Internt verktøy for MSP-en som holder oversikt over utleid NaaS-utstyr: brannmurer, switcher og WiFi-aksesspunkter. Systemet svarer til enhver tid på hvilken enhet som står hos hvilken kunde, på hvilken site, siden når, og hvor den har vært før.
+
+- Kunder med 6-sifret kundenummer, flere siter per kunde og avtaler med bindingstid.
+- Hver fysiske enhet registreres med serienummer og MAC. Antall per kunde og site telles automatisk.
+- Utplassering, flytting mellom siter og innhenting (lager, RMA, utrangert) med full historikk. Ingenting slettes.
+- Ett søkefelt for kundenummer, kundenavn, site, adresse, serienummer, MAC og modell.
+- Lagerstatus per modell, eksport til CSV (åpnes i Excel) og import fra CSV ved oppstart.
+- Innlogging med tre roller og revisjonslogg over alle endringer.
+- Samme design som [UniFi Spec](https://github.com/ebakke84/Unifi-spec), med lys og mørk modus. Fungerer på mobil.
+
+Teknisk er det laget på samme måte som UniFi Spec: ren PHP med SQLite, ingen Composer, npm eller rammeverk, og ett installasjonsskript for nginx og PHP-FPM.
+
+**Kom i gang:** `git clone … && cd naas-utleie && sudo ./install.sh --check && sudo ./install.sh`. Se [Installasjon](#installasjon).
+
+---
+
+## Innhold
+
+| Fil / mappe | Innhold |
+|---|---|
+| `install.sh` | Installerer og oppdaterer alt på Ubuntu/Debian med nginx |
+| `index.php` | Eneste inngang. Alle sider nås som `index.php?p=<side>` |
+| `pages/` | Én fil per side (kunder, site, enhet, flytt, lager, søk, admin …) |
+| `lib/core.php` | Sikkerhet, innlogging, roller, revisjonslogg, hjelpere og layout |
+| `lib/db.php` | Databaseskjema og migreringer |
+| `lib/devices.php` | Utplassering, flytting og historikk for utstyr |
+| `config.php` | Stien til databasen (standard: `/var/lib/naasutleie/naasutleie.sqlite`) |
+| `app.js`, `theme.js`, `style.css` | Frontend |
+| `bin/user.php` | Oppretter bruker eller setter nytt passord fra kommandolinjen |
+| `bin/backup.sh` | Sikkerhetskopi av databasen (kjøres nattlig av systemd) |
+| `deploy/` | Maler for PHP-FPM-pool, logrotate og backup-timer. nginx-konfigen genereres av `install.sh`. |
+| `docs/` | [Krav](docs/krav.md) og [datamodell](docs/datamodell.md) |
+
+---
+
+## Bruk
+
+### Roller
+
+| Rolle | Kan |
+|---|---|
+| Admin | Alt, inkludert modeller, brukere, import og revisjonslogg |
+| Tekniker | Registrere og redigere kunder, siter, avtaler og utstyr. Utplassere, flytte og hente inn |
+| Lesetilgang | Se, søke og eksportere |
+
+### Vanlig arbeidsflyt
+
+1. **Admin → Modeller:** legg inn modellene dere leier ut (f.eks. FortiGate 40F, USW-Pro-Max-24-PoE, U7-Pro-XG) med pris per måned.
+2. **Kunder → Ny kunde:** kundenummer foreslås automatisk (neste ledige, kan overstyres). Legg til én eller flere siter.
+3. **Utstyr → Registrer utstyr:** lim inn serienumre, ett per linje, eventuelt med MAC bak. Utstyret legges på lager eller rett ut på en site.
+4. **Site → Legg til utstyr:** velg enheter fra lager og sett startdato.
+5. **Flytte:** kryss av enheter på en site (eller åpne én enhet) og velg «Flytt / hent inn». Velg ny site, eller lager, RMA eller utrangert. Gammel plassering lukkes og ny åpnes med samme dato. Flytting kan også gå til en annen kunde.
+
+Datoen for en flytting kan ikke være før forrige plassering startet. Da holder historikken seg konsistent.
+
+### Søk
+
+Søkefeltet øverst finner kunder, siter og enheter. Eksakt kundenummer eller serienummer går rett til siden. MAC kan skrives med eller uten skilletegn (`04d590`, `04:d5:90`).
+
+### Import ved oppstart
+
+**Admin → Import.** Lim inn CSV fra Excel, med overskrifter på første linje. Semikolon eller komma. Trykk **Test** først; ingenting lagres før alle linjer er gyldige.
+
+| Import | Kolonner |
+|---|---|
+| Kunder | `kundenr;navn;orgnr;kontaktperson;epost;telefon` |
+| Siter | `kundenr;site;adresse;postnr;sted;kontaktperson;telefon` |
+| Utstyr | `serienummer;modell;mac;kundenr;site;startdato` |
+
+For utstyr matcher `modell` modellnavn, SKU eller «Produsent Modell». Uten `kundenr` og `site` legges enheten på lager. Datoer kan skrives `2025-01-31` eller `31.01.2025`.
+
+### Eksport
+
+CSV med semikolon og UTF-8, som åpnes riktig i norsk Excel: kundeliste, utstyr (alt, per kunde, per site eller filtrert) og full flyttehistorikk.
+
+---
+
+## Krav
+
+- **Ubuntu 26.04** (fungerer også på 24.04 og Debian 12/13)
+- **nginx installert fra apt** (`sudo apt install nginx`)
+- Et **DNS-navn** for siden
+
+Skriptet installerer selv det som mangler, med `apt --no-upgrade`: `php-fpm` (8.1+), `php-sqlite3`, `sqlite3`, `curl` og eventuelt `certbot`. Pakker som allerede er installert, oppgraderes aldri.
+
+---
+
+## Installasjon
+
+```bash
+sudo apt install git
+git clone https://github.com/ebakke84/naas-utleie.git ~/naas-utleie
+cd ~/naas-utleie
+sudo ./install.sh --check     # anbefalt først: kontroller + plan, endrer ingenting
+sudo ./install.sh
+```
+
+Skriptet spør om:
+
+- domene
+- SSL: Let's Encrypt, eget sertifikat (f.eks. Cloudflare Origin Certificate) eller ingen (bak proxy)
+- proxy foran serveren: ingen, Cloudflare eller annen
+- IP-begrensning for nettstedet (anbefalt: kontor og VPN)
+- om det skal være basic auth i nginx i tillegg til appens egen innlogging
+- e-post og passord for første admin-bruker
+
+Flere brukere legges deretter til under **Admin → Brukere**.
+
+### Uten spørsmål
+
+```bash
+sudo ./install.sh --yes --domain naas.firma.no --tls letsencrypt --email drift@firma.no \
+     --site-allow 203.0.113.0/24,10.0.0.0/8 --admin-email ola@firma.no
+```
+
+Passord som ikke oppgis, genereres og vises én gang.
+
+### Hva skriptet gjør
+
+- Lager systembrukeren `naasutleie` og en egen PHP-FPM-pool for den. Andre nettsteder og pooler på serveren røres ikke.
+- Koden legges i `/var/www/naasutleie`, eid av root og skrivebeskyttet. Databasen ligger i `/var/lib/naasutleie`, utenfor webroot.
+- nginx slipper bare gjennom `index.php`, `style.css`, `app.js` og `theme.js`. Alt annet gir 404.
+- Streng Content-Security-Policy, HSTS, rate limiting og logger uten query-string.
+- Nattlig sikkerhetskopi kl. 02:30 til `/var/lib/naasutleie/backup`, 14 dager tilbake.
+- `nginx -t` og `php-fpm -t` kjøres før noe lastes. Feiler testen, legges forrige tilstand tilbake.
+
+### Oppdatering
+
+```bash
+cd ~/naas-utleie && git pull && sudo ./install.sh
+```
+
+Lagrede valg brukes på nytt. Databasen migreres automatisk ved første forespørsel.
+
+### Nyttige kommandoer
+
+| Kommando | Hva |
+|---|---|
+| `sudo ./install.sh --reconfigure` | Endre domene, SSL, proxy eller tilgang |
+| `sudo ./install.sh --reset-passwords --admin-email ola@firma.no` | Nytt passord for en admin |
+| `sudo -u naasutleie php /var/www/naasutleie/bin/user.php --email ADRESSE --role tekniker` | Opprett bruker fra kommandolinjen |
+| `sudo systemctl start naasutleie-backup` | Ta sikkerhetskopi nå |
+| `sudo ./install.sh --uninstall` | Fjern appen (database beholdes) |
+| `sudo ./install.sh --uninstall --purge` | Fjern alt, også database og systembruker |
+
+### Gjenopprette fra sikkerhetskopi
+
+```bash
+cd /var/lib/naasutleie/backup
+sudo -u naasutleie sh -c 'gunzip -c naasutleie-YYYYMMDD-HHMMSS.sqlite.gz > /var/lib/naasutleie/restore.sqlite'
+sudo -u naasutleie sqlite3 /var/lib/naasutleie/naasutleie.sqlite ".restore '/var/lib/naasutleie/restore.sqlite'"
+sudo rm /var/lib/naasutleie/restore.sqlite
+```
+
+`.restore` erstatter innholdet trygt mens appen kjører. Andre nettsteder på serveren påvirkes ikke.
+
+---
+
+## Utvikling
+
+```bash
+NAAS_DB=/tmp/naas.sqlite php bin/user.php --email deg@firma.no --name "Ditt Navn"
+NAAS_DB=/tmp/naas.sqlite php -S 127.0.0.1:8080
+```
+
+Åpne http://127.0.0.1:8080/ og logg inn.
+
+Nye databaseendringer legges til som en ny migrering nederst i `migrations()` i `lib/db.php`. Endre aldri en migrering som allerede er tatt i bruk. Nye sider legges i `pages/`, i `PAGES` i `index.php` med minste rolle, og i `APP_FILES` i `install.sh`.
