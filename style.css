@@ -221,3 +221,7 @@ details.card[open] > summary { margin-bottom:10px; }
   .noprint, #theme, .flash { display:none !important; }
   .card, .tile { break-inside:avoid; }
 }
+/* Modellfelt: ny modell læres ved registrering */
+.newmodel { display:block; margin-top:8px; }
+.newmodel .pair { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:4px; }
+.newmodel[hidden] { display:none; }

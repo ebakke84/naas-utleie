@@ -11,6 +11,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             audit('opprett', 'type', (int)db()->lastInsertId(), 'Ny utstyrstype ' . $name);
             flash(t('Typen er lagt til.'));
         }
+    } elseif ($a === 'slett_modell') {
+        // Bare modeller som ikke er brukt på noen enhet kan slettes (f.eks. feilskrevne modeller lagt til ved registrering)
+        $old = q1('SELECT * FROM models WHERE id = ?', [(int)post('id')]);
+        if (!$old) flash(t('Fant ikke modellen.'), 'err');
+        elseif (qv('SELECT COUNT(*) FROM devices WHERE model_id = ?', [$old['id']])) flash(t('Modellen er brukt på enheter og kan ikke slettes. Sett den som inaktiv i stedet.'), 'err');
+        else {
+            exec_sql('DELETE FROM models WHERE id = ?', [$old['id']]);
+            audit('slett', 'modell', (int)$old['id'], 'Slettet modell ' . trim($old['vendor'] . ' ' . $old['name']), $old, null);
+            flash(t('Modellen %s er slettet.', trim($old['vendor'] . ' ' . $old['name'])));
+        }
     } elseif ($a === 'lagre_modell') {
         $id = (int)post('id');
         $old = $id ? q1('SELECT * FROM models WHERE id = ?', [$id]) : null;
@@ -54,7 +64,8 @@ page_head(t('Modeller'), 'admin');
     <td class="mono muted"><?= h($m['sku']) ?></td>
     <td class="r"><?= h(fmt_price($m['monthly_price'] !== null ? (float)$m['monthly_price'] : null)) ?></td>
     <td class="r"><a href="<?= h(url('utstyr', ['modell' => $m['id']])) ?>"><?= (int)$m['n'] ?></a></td>
-    <td class="r"><a class="btn small" href="<?= h(url('modeller', ['id' => $m['id']])) ?>#skjema"><?= t('Rediger') ?></a></td>
+    <td class="r nowrap"><a class="btn small" href="<?= h(url('modeller', ['id' => $m['id']])) ?>#skjema"><?= t('Rediger') ?></a>
+      <?php if (!(int)$m['n']): ?><form class="inline" method="post" action="<?= h(url('modeller')) ?>" data-confirm="<?= h(t('Slette modellen %s?', trim($m['vendor'] . ' ' . $m['name']))) ?>"><?= csrf_field() ?><input type="hidden" name="a" value="slett_modell"><input type="hidden" name="id" value="<?= (int)$m['id'] ?>"><button class="small danger" type="submit"><?= t('Slett') ?></button></form><?php endif; ?></td>
   </tr>
 <?php endforeach; ?>
   </tbody></table></div>

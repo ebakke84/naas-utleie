@@ -5,7 +5,7 @@ $r = return_get($id);
 if (!$r) { http_response_code(404); page_head(t('Fant ikke retursaken'), 'retur'); echo '<div class="card"><p>' . h(t('Fant ikke retursaken.')) . '</p></div>'; page_foot(); exit; }
 $errs = [];
 $f = ['date' => today(), 'condition' => $r['condition'], 'notes' => '', 'rma_number' => $r['rma_number'], 'vendor' => $r['vendor'] ?: (string)$r['model_vendor'],
-    'new_serial' => '', 'new_mac' => '', 'new_model_id' => '', 'new_warranty' => ''];
+    'new_serial' => '', 'new_mac' => '', 'new_model' => '', 'new_model_type' => '', 'new_model_vendor' => '', 'new_warranty' => ''];
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!can('tekniker')) { http_response_code(403); exit(t('Ingen tilgang.')); }
@@ -96,7 +96,7 @@ page_head(return_tag($id), 'retur', $r['serial'] . ' – ' . t($r['type']) . ' '
     <label><?= t('Dato mottatt') ?> <input type="date" name="date" value="<?= h($f['date']) ?>" max="<?= h(today()) ?>" required></label>
     <label><?= t('Nytt serienummer') ?> <input name="new_serial" value="<?= h($f['new_serial']) ?>" maxlength="64" required class="mono"></label>
     <label>MAC <input name="new_mac" value="<?= h($f['new_mac']) ?>" maxlength="20" class="mono"></label>
-    <label><?= t('Modell') ?> <?= select('new_model_id', model_options(), $f['new_model_id'], t('Samme som før')) ?></label>
+    <label><?= t('Modell') ?> <?= model_field('new_model', $f['new_model'], $f['new_model_type'] ?: (string)$r['type_id'], $f['new_model_vendor'] ?: (string)$r['model_vendor'], t('Samme som før')) ?></label>
     <label><?= t('Garanti til') ?> <input type="date" name="new_warranty" value="<?= h($f['new_warranty']) ?>"></label>
     <label class="wide"><?= t('Notat') ?> <input name="notes" maxlength="1000"></label>
   </div>

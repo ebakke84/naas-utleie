@@ -129,7 +129,9 @@ function return_step(int $id, string $action, string $date, array $f = []): ?str
                 break;
             case 'erstattet':
                 $d = q1('SELECT model_id FROM devices WHERE id = ?', [$r['device_id']]);
-                $row = ['model_id' => (int)($f['new_model_id'] ?? 0) ?: $d['model_id'], 'serial' => strtoupper(trim($f['new_serial'] ?? '')), 'mac' => $f['new_mac'] ?? '',
+                [$mid, $e] = model_resolve($f['new_model'] ?? '', $f['new_model_type'] ?? '', $f['new_model_vendor'] ?? '');
+                if ($e) return $e;
+                $row = ['model_id' => $mid ?: $d['model_id'], 'serial' => strtoupper(trim($f['new_serial'] ?? '')), 'mac' => $f['new_mac'] ?? '',
                     'asset_tag' => '', 'purchased_on' => '', 'warranty_until' => trim($f['new_warranty'] ?? ''), 'notes' => t('Erstatning fra leverandør for %1$s (%2$s)', $r['serial'], $tag)];
                 [$newId, $e] = device_create($row, $date);
                 if ($e) return $e;

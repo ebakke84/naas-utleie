@@ -53,9 +53,9 @@ Teknisk er det laget på samme måte som UniFi Spec: ren PHP med SQLite, ingen C
 
 ### Vanlig arbeidsflyt
 
-1. **Admin → Modeller:** legg inn modellene dere leier ut (f.eks. FortiGate 40F, USW-Pro-Max-24-PoE, U7-Pro-XG) med pris per måned.
+1. **Admin → Modeller:** legg inn modellene dere leier ut (f.eks. FortiGate 40F, USW-Pro-Max-24-PoE, U7-Pro-XG) med pris per måned. Det er ikke nødvendig å legge inn alt på forhånd: se punkt 3.
 2. **Kunder → Ny kunde:** kundenummer foreslås automatisk (neste ledige, kan overstyres). Legg til én eller flere siter.
-3. **Utstyr → Registrer utstyr:** lim inn serienumre, ett per linje, eventuelt med MAC bak. Utstyret legges på lager eller rett ut på en site.
+3. **Utstyr → Registrer utstyr:** lim inn serienumre, ett per linje, eventuelt med MAC bak. Utstyret legges på lager eller rett ut på en site. Modellfeltet foreslår kjente modeller mens du skriver. Skriver du en ny modell (f.eks. U6-Pro), velger du type og produsent, og modellen lagres automatisk så den kan velges neste gang. Det samme gjelder ved bytte og når leverandøren sender en erstatning. En modell som ikke er brukt på noen enhet kan slettes under Admin → Modeller (f.eks. en feilskrevet modell). Modeller som er i bruk kan settes som inaktive.
 4. **Site → Legg til utstyr:** plukk fra lager og sett startdato. Skriv antall per modell (de som har ligget lengst på lager plukkes først), skann eller lim inn serienumrene på boksene du tar med, eller kryss av enkeltenheter. Det kan også startes fra **Lager → Plukk fra lager**.
 5. **Flytte:** kryss av enheter på en site (eller åpne én enhet) og velg «Flytt valgte». Gammel plassering lukkes og ny åpnes med samme dato. Flytting kan også gå til en annen kunde.
 6. **Bytte:** åpne enheten og velg «Bytt». Velg ny enhet fra lager (samme type, samme modell øverst), eller skann serienummeret på en ny boks som ikke er registrert ennå. Ny enhet settes inn på samme site og gammel går i retur. Begge enhetene viser koblingen til hverandre.

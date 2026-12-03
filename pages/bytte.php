@@ -10,12 +10,12 @@ $stock = q(DEVICE_LIST_SQL . " WHERE d.status = 'lager' AND t.id = ? ORDER BY (m
 $opts = [];
 foreach ($stock as $s) $opts[$s['id']] = $s['serial'] . ' – ' . trim($s['vendor'] . ' ' . $s['model']) . ($s['mac'] ? ' (' . $s['mac'] . ')' : '');
 
-$f = ['new_id' => '', 'new_serial' => '', 'new_mac' => '', 'new_model_id' => (string)$old['model_id'], 'date' => today(),
+$f = ['new_id' => '', 'new_serial' => '', 'new_mac' => '', 'new_model' => model_text((int)$old['model_id']), 'new_model_type' => (string)$old['type_id'], 'new_model_vendor' => '', 'date' => today(),
     'reason' => 'defekt', 'condition' => 'defekt', 'to' => 'kontroll', 'rma_number' => '', 'vendor' => '', 'notes' => ''];
 $errs = [];
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    foreach (['new_id', 'new_serial', 'new_mac', 'new_model_id', 'date'] as $k) $f[$k] = post($k);
+    foreach (['new_id', 'new_serial', 'new_mac', 'new_model', 'new_model_type', 'new_model_vendor', 'date'] as $k) $f[$k] = post($k);
     $f = return_post() + $f;
     if (!valid_date($f['date'])) $errs[] = t('Ugyldig dato.');
     elseif ($f['date'] > today()) $errs[] = t('Datoen kan ikke være fram i tid.');
@@ -30,7 +30,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $err = in_tx(function () use (&$f, $id, $newSerial) {
             $newId = (int)$f['new_id'];
             if (!$newId) {
-                $row = ['model_id' => $f['new_model_id'], 'serial' => $newSerial, 'mac' => $f['new_mac'], 'asset_tag' => '', 'purchased_on' => '', 'warranty_until' => '', 'notes' => ''];
+                [$mid, $e] = model_resolve($f['new_model'], $f['new_model_type'], $f['new_model_vendor']);
+                if ($e) return $e;
+                if (!$mid) return t('Velg modell.');
+                $row = ['model_id' => $mid, 'serial' => $newSerial, 'mac' => $f['new_mac'], 'asset_tag' => '', 'purchased_on' => '', 'warranty_until' => '', 'notes' => ''];
                 [$newId, $e] = device_create($row, $f['date']);
                 if ($e) return $e;
                 $f['new_id'] = (string)$newId;
@@ -59,7 +62,7 @@ page_head(t('Bytt %s', $old['serial']), 'utstyr', $old['cust_number'] . ' ' . $o
     <label class="wide"><?= h(t('Fra lager (%1$d ledige: %2$s)', count($opts), mb_strtolower(t($old['type'])))) ?> <?= select('new_id', $opts, $f['new_id'], $opts ? t('Velg enhet fra lager') : t('Ingen på lager – skriv serienummer under')) ?></label>
     <label><?= t('… eller skann / skriv serienummer') ?> <input name="new_serial" value="<?= h($f['new_serial']) ?>" maxlength="64" class="mono" placeholder="<?= h(t('Brukes om den ikke er valgt over')) ?>"></label>
     <label><?= t('MAC (hvis ny i systemet)') ?> <input name="new_mac" value="<?= h($f['new_mac']) ?>" maxlength="20" class="mono"></label>
-    <label><?= t('Modell (hvis ny i systemet)') ?> <?= select('new_model_id', model_options(), $f['new_model_id']) ?></label>
+    <label><?= t('Modell (hvis ny i systemet)') ?> <?= model_field('new_model', $f['new_model'], $f['new_model_type'], $f['new_model_vendor']) ?></label>
     <label><?= t('Dato byttet') ?> <input type="date" name="date" value="<?= h($f['date']) ?>" max="<?= h(today()) ?>" required></label>
   </div>
   <h3><?= h(t('Gammel enhet (%s)', $old['serial'])) ?></h3>

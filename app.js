@@ -48,3 +48,21 @@ document.querySelectorAll('[data-filter]').forEach((input) => {
     });
   });
 });
+
+// Modellfelt: vis type/produsent bare når det skrevne navnet ikke finnes i modellisten (da læres modellen)
+document.querySelectorAll('input[data-model]').forEach((input) => {
+  const box = document.querySelector(`[data-newmodel="${input.name}"]`);
+  const list = document.getElementById('modelslist');
+  if (!box || !list) return;
+  const norm = (v) => v.trim().replace(/\s+/g, ' ').toLowerCase();
+  const known = new Set();
+  list.querySelectorAll('option').forEach((o) => {
+    known.add(norm(o.value));
+    // Modellnavnet uten produsent matcher også, som på serveren
+    const parts = o.value.trim().split(' ');
+    if (parts.length > 1) known.add(norm(parts.slice(1).join(' ')));
+  });
+  const sync = () => { const v = norm(input.value); box.hidden = v === '' || known.has(v); };
+  input.addEventListener('input', sync);
+  sync();
+});

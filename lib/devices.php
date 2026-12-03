@@ -126,6 +126,70 @@ function model_options(bool $activeOnly = true): array {
     return $o;
 }
 
+/** Visningsnavn for en modell: «Produsent Modell». */
+function model_text(?int $id): string {
+    $m = $id ? q1('SELECT vendor, name FROM models WHERE id = ?', [$id]) : null;
+    return $m ? trim($m['vendor'] . ' ' . $m['name']) : '';
+}
+
+/** Finn modell ut fra fritekst: modellnavn, SKU eller «Produsent Modell». Aktive modeller foretrekkes. */
+function model_find(string $text): ?int {
+    $text = trim(preg_replace('/\s+/', ' ', $text));
+    if ($text === '') return null;
+    $id = qv("SELECT id FROM models WHERE name = ? COLLATE NOCASE OR (sku != '' AND sku = ? COLLATE NOCASE)
+        OR trim(vendor || ' ' || name) = ? COLLATE NOCASE ORDER BY active DESC, id LIMIT 1", [$text, $text, $text]);
+    return $id ? (int)$id : null;
+}
+
+/**
+ * Modell fra et modellfelt (model_field). Finnes den ikke, opprettes den med valgt type og produsent,
+ * slik at den kan velges fra listen neste gang. Kjøres inne i transaksjonen som bruker modellen.
+ * Returnerer [id, null] eller [null, feilmelding]. Tom tekst gir [null, null].
+ */
+function model_resolve(string $text, $typeId, string $vendor = ''): array {
+    $text = trim(preg_replace('/\s+/', ' ', $text));
+    if ($text === '') return [null, null];
+    if ($id = model_find($text)) return [$id, null];
+    if (mb_strlen($text) > 80) return [null, t('Modellnavnet er for langt.')];
+    if (!q1('SELECT id FROM device_types WHERE id = ?', [(int)$typeId])) return [null, t('«%s» er en ny modell. Velg type, så legges den til i modellregisteret.', $text)];
+    $vendor = trim($vendor);
+    // «Ubiquiti U6-Pro» med produsent Ubiquiti: lagre bare «U6-Pro» som modellnavn
+    if ($vendor !== '' && stripos($text, $vendor . ' ') === 0) $text = trim(substr($text, strlen($vendor)));
+    exec_sql('INSERT INTO models(type_id, vendor, name, sku, monthly_price, active) VALUES(?,?,?,?,NULL,1)', [(int)$typeId, $vendor, $text, '']);
+    $id = (int)db()->lastInsertId();
+    audit('opprett', 'modell', $id, 'Ny modell ' . trim($vendor . ' ' . $text) . ' (lagt til ved registrering)');
+    return [$id, null];
+}
+
+/**
+ * Modellfelt: skriv eller velg fra listen. Er modellen ny, vises type og produsent, og den lagres automatisk.
+ * Feltene heter $name, {$name}_type og {$name}_vendor.
+ */
+function model_field(string $name, string $value, string $type = '', string $vendor = '', string $placeholder = '', bool $required = false): string {
+    static $dl = false;
+    $o = '';
+    if (!$dl) {
+        $dl = true;
+        $o .= '<datalist id="modelslist">';
+        foreach (q('SELECT m.vendor, m.name, t.name AS type FROM models m JOIN device_types t ON t.id = m.type_id WHERE m.active = 1 ORDER BY t.sort, t.name, m.vendor, m.name') as $m) {
+            $o .= '<option value="' . h(trim($m['vendor'] . ' ' . $m['name'])) . '" label="' . h(t($m['type'])) . '"></option>';
+        }
+        $o .= '</datalist>';
+    }
+    $types = [];
+    foreach (q('SELECT id, name FROM device_types ORDER BY sort, name') as $tp) $types[$tp['id']] = t($tp['name']);
+    $vendors = array_column(q("SELECT DISTINCT vendor FROM models WHERE vendor != '' ORDER BY vendor"), 'vendor');
+    $o .= '<input name="' . h($name) . '" value="' . h($value) . '" list="modelslist" autocomplete="off" maxlength="80" data-model'
+        . ($placeholder !== '' ? ' placeholder="' . h($placeholder) . '"' : '') . ($required ? ' required' : '') . '>';
+    $o .= '<span class="newmodel" data-newmodel="' . h($name) . '"><span class="small muted">' . h(t('Ny modell? Velg type, så huskes den til neste gang.')) . '</span>'
+        . '<span class="pair">' . select($name . '_type', $types, $type, t('Type')) . '<input name="' . h($name) . '_vendor" value="' . h($vendor) . '" list="vendorslist" maxlength="60" placeholder="' . h(t('Produsent')) . '"></span></span>';
+    if ($dl === true) {
+        $dl = 'v';
+        $o .= '<datalist id="vendorslist">' . implode('', array_map(fn($v) => '<option value="' . h($v) . '"></option>', $vendors)) . '</datalist>';
+    }
+    return $o;
+}
+
 /** Aktive siter for <select>: id => "123456 Kunde / Site" */
 function site_options(): array {
     $o = [];

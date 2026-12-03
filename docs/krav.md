@@ -28,6 +28,7 @@ Utenfor omfang i første versjon: fakturering (systemet viser bare listepris og 
 |---|---|
 | Serienummer og MAC per enhet | Ferdig |
 | Lagerstatus per modell | Ferdig |
+| Nye modeller læres ved registrering (skriv inn, lagres automatisk), ubrukte modeller kan slettes | Ferdig |
 | Revisjonslogg | Ferdig |
 | Innlogging med roller (Admin, Tekniker, Lesetilgang) | Ferdig |
 | Eksport til CSV/Excel | Ferdig |
