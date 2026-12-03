@@ -64,7 +64,7 @@ function norm_mac(string $v): ?string {
     return implode(':', str_split($hex, 2));
 }
 function status_tag(string $status): string {
-    $cls = ['lager' => '', 'utplassert' => 'new', 'rma' => 'warn', 'utrangert' => 'gone'][$status] ?? '';
+    $cls = ['lager' => '', 'utplassert' => 'new', 'kontroll' => 'chg', 'rma' => 'warn', 'utrangert' => 'gone'][$status] ?? '';
     return '<span class="tag ' . $cls . '">' . h(DEVICE_STATUS[$status] ?? $status) . '</span>';
 }
 function months_between(string $from, string $to): int {
@@ -149,6 +149,7 @@ const NAV = [
     'kunder'   => 'Kunder',
     'utstyr'   => 'Utstyr',
     'lager'    => 'Lager',
+    'retur'    => 'Retur',
     'admin'    => 'Admin',
 ];
 function page_head(string $title, string $active = '', string $sub = ''): void {

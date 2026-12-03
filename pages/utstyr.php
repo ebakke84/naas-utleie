@@ -40,6 +40,7 @@ page_head('Utstyr', 'utstyr');
 <div class="cardhead">
   <h2><?= $total ?> enheter</h2>
   <div class="bar">
+    <a class="btn" href="<?= h(url('levetid')) ?>">Levetid</a>
     <a class="btn" href="<?= h(url('eksport', ['type' => 'utstyr', 'type_id' => $fType ?: null] + array_filter($filter, fn($k) => $k !== 'type', ARRAY_FILTER_USE_KEY))) ?>">Eksporter CSV</a>
     <?php if (can('tekniker')): ?><a class="btn primary" href="<?= h(url('enhet_ny')) ?>">Registrer utstyr</a><?php endif; ?>
   </div>

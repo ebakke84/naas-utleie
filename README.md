@@ -4,7 +4,9 @@ Internt verktøy for MSP-en som holder oversikt over utleid NaaS-utstyr: brannmu
 
 - Kunder med 6-sifret kundenummer, flere siter per kunde og avtaler med bindingstid.
 - Hver fysiske enhet registreres med serienummer og MAC. Antall per kunde og site telles automatisk.
-- Utplassering, flytting mellom siter og innhenting (lager, RMA, utrangert) med full historikk. Ingenting slettes.
+- Utplassering og flytting mellom siter med full historikk. Ingenting slettes.
+- Returhåndtering: retursak for alt som kommer tilbake fra kunde, kontroll, RMA hos leverandør med RMA-nummer, kassering, og bytte av enhet i én handling med kobling mellom gammel og ny.
+- Levetid: hvilke enheter som har stått ute i 3, 4, 5, 6, 7 år eller valgfri grense, med eksport.
 - Ett søkefelt for kundenummer, kundenavn, site, adresse, serienummer, MAC og modell.
 - Lagerstatus per modell, eksport til CSV (åpnes i Excel) og import fra CSV ved oppstart.
 - Innlogging med tre roller og revisjonslogg over alle endringer.
@@ -25,7 +27,8 @@ Teknisk er det laget på samme måte som UniFi Spec: ren PHP med SQLite, ingen C
 | `pages/` | Én fil per side (kunder, site, enhet, flytt, lager, søk, admin …) |
 | `lib/core.php` | Sikkerhet, innlogging, roller, revisjonslogg, hjelpere og layout |
 | `lib/db.php` | Databaseskjema og migreringer |
-| `lib/devices.php` | Utplassering, flytting og historikk for utstyr |
+| `lib/devices.php` | Utplassering, flytting, historikk og levetid for utstyr |
+| `lib/returns.php` | Retursaker, RMA og bytte |
 | `config.php` | Stien til databasen (standard: `/var/lib/naasutleie/naasutleie.sqlite`) |
 | `app.js`, `theme.js`, `style.css` | Frontend |
 | `bin/user.php` | Oppretter bruker eller setter nytt passord fra kommandolinjen |
@@ -42,7 +45,7 @@ Teknisk er det laget på samme måte som UniFi Spec: ren PHP med SQLite, ingen C
 | Rolle | Kan |
 |---|---|
 | Admin | Alt, inkludert modeller, brukere, import og revisjonslogg |
-| Tekniker | Registrere og redigere kunder, siter, avtaler og utstyr. Utplassere, flytte og hente inn |
+| Tekniker | Registrere og redigere kunder, siter, avtaler og utstyr. Utplassere, flytte, bytte og håndtere retur |
 | Lesetilgang | Se, søke og eksportere |
 
 ### Vanlig arbeidsflyt
@@ -51,9 +54,40 @@ Teknisk er det laget på samme måte som UniFi Spec: ren PHP med SQLite, ingen C
 2. **Kunder → Ny kunde:** kundenummer foreslås automatisk (neste ledige, kan overstyres). Legg til én eller flere siter.
 3. **Utstyr → Registrer utstyr:** lim inn serienumre, ett per linje, eventuelt med MAC bak. Utstyret legges på lager eller rett ut på en site.
 4. **Site → Legg til utstyr:** plukk fra lager og sett startdato. Skriv antall per modell (de som har ligget lengst på lager plukkes først), skann eller lim inn serienumrene på boksene du tar med, eller kryss av enkeltenheter. Det kan også startes fra **Lager → Plukk fra lager**.
-5. **Flytte:** kryss av enheter på en site (eller åpne én enhet) og velg «Flytt / hent inn». Velg ny site, eller lager, RMA eller utrangert. Gammel plassering lukkes og ny åpnes med samme dato. Flytting kan også gå til en annen kunde.
+5. **Flytte:** kryss av enheter på en site (eller åpne én enhet) og velg «Flytt valgte». Gammel plassering lukkes og ny åpnes med samme dato. Flytting kan også gå til en annen kunde.
+6. **Bytte:** åpne enheten og velg «Bytt». Velg ny enhet fra lager (samme type, samme modell øverst), eller skann serienummeret på en ny boks som ikke er registrert ennå. Ny enhet settes inn på samme site og gammel går i retur. Begge enhetene viser koblingen til hverandre.
+7. **Retur:** kryss av enheter på en site og velg «Retur valgte», eller bruk **Retur → Ny retur** og skann serienumrene på boksene som kom inn.
 
 Datoen for en flytting kan ikke være før forrige plassering startet. Da holder historikken seg konsistent.
+
+### Returhåndtering og RMA
+
+Alt som tas ut av drift får en retursak med årsak (defekt, byttet ut, kunden har sluttet, oppgradering …), tilstand og beskrivelse. Saken går gjennom:
+
+```
+Til kontroll ──► OK, tilbake på lager
+     │      └──► Kassert
+     ▼
+Hos leverandør (RMA-nr, leverandør, sendt dato)
+     ├──► Reparert, tilbake på lager
+     ├──► Erstattet: ny enhet fra leverandøren registreres på lager og kobles til saken, gammel utrangeres
+     ├──► Kreditert: gammel utrangeres
+     └──► Kassert
+```
+
+Ved retur kan enheten også gå rett på lager (OK), rett til leverandør eller rett til kassering. **Retur**-fanen viser åpne saker, saker til kontroll, saker hos leverandør og lukkede saker, med filter på kunde, årsak, utfall og fritekst (serienr, RMA-nr, leverandør). Saker som har vært åpne i over 30 dager utheves. Hver sak kan skrives ut som følgeseddel, og listen kan eksporteres til CSV.
+
+Enheter i retur kan ikke utplasseres eller flyttes før saken er avsluttet. Enhets-, site- og kundesidene viser returer og bytter.
+
+### Levetid
+
+**Utstyr → Levetid** (eller flisen «Utplassert over 5 år» på Oversikt) viser fordelingen per år og listen over enheter som har stått ute minst X år. Velg 1+ til 7+ år med ett klikk, eller skriv en egen grense. Tiden kan regnes på tre måter:
+
+- **Tid hos kunden** (standard): hvor lenge enheten har stått hos samme kunde uten opphold, også om den er flyttet mellom kundens siter.
+- **Tid på siten:** siden siste flytting.
+- **Alder fra innkjøp:** fra innkjøpsdato, eller registreringsdato om den mangler.
+
+Filtrer på type og kunde, kryss av og send til retur, bytt enkeltenheter direkte, skriv ut eller eksporter til CSV.
 
 ### Vareregister (valgfritt)
 
@@ -77,7 +111,7 @@ For utstyr matcher `modell` modellnavn, SKU eller «Produsent Modell». Uten `ku
 
 ### Eksport
 
-CSV med semikolon og UTF-8, som åpnes riktig i norsk Excel: kundeliste, utstyr (alt, per kunde, per site eller filtrert) og full flyttehistorikk.
+CSV med semikolon og UTF-8, som åpnes riktig i norsk Excel: kundeliste, utstyr (alt, per kunde, per site eller filtrert), retursaker, levetid og full flyttehistorikk.
 
 ---
 

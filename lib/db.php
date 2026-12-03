@@ -5,8 +5,35 @@ declare(strict_types=1);
 const DEVICE_STATUS = [
     'lager'      => 'På lager',
     'utplassert' => 'Utplassert',
-    'rma'        => 'RMA/service',
+    'kontroll'   => 'Til kontroll',
+    'rma'        => 'RMA hos leverandør',
     'utrangert'  => 'Utrangert',
+];
+const RETURN_REASONS = [
+    'defekt'          => 'Defekt / feil',
+    'bytte'           => 'Byttet ut',
+    'kunde_avsluttet' => 'Kunden har sluttet',
+    'oppgradering'    => 'Oppgradering til ny modell',
+    'overflodig'      => 'Ikke lenger i bruk hos kunden',
+    'annet'           => 'Annet',
+];
+const RETURN_CONDITIONS = [
+    'ukjent' => 'Ikke kontrollert',
+    'ok'     => 'OK / fungerer',
+    'skadet' => 'Fysisk skadet',
+    'defekt' => 'Defekt',
+];
+const RETURN_STAGES = [
+    'kontroll'   => 'Til kontroll',
+    'leverandor' => 'Hos leverandør (RMA)',
+    'lukket'     => 'Lukket',
+];
+const RETURN_OUTCOMES = [
+    'lager'    => 'Tilbake på lager',
+    'reparert' => 'Reparert av leverandør, på lager',
+    'erstattet'=> 'Erstattet av leverandør',
+    'kreditert'=> 'Kreditert av leverandør',
+    'kassert'  => 'Kassert / utrangert',
 ];
 const ROLES = [
     'admin'   => 'Admin',
@@ -155,22 +182,101 @@ CREATE INDEX audit_entity ON audit(entity, entity_id);
 
 INSERT INTO device_types(name, sort) VALUES ('Brannmur', 10), ('Switch', 20), ('Aksesspunkt', 30);
 SQL,
+        // 2: ny status «kontroll», retursaker og bytte. devices/placements bygges om for ny CHECK.
+        2 => <<<SQL
+CREATE TABLE devices_new (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  model_id INTEGER NOT NULL REFERENCES models(id),
+  serial TEXT NOT NULL UNIQUE COLLATE NOCASE,
+  mac TEXT NOT NULL DEFAULT '',
+  asset_tag TEXT NOT NULL DEFAULT '',
+  status TEXT NOT NULL DEFAULT 'lager' CHECK (status IN ('lager','utplassert','kontroll','rma','utrangert')),
+  site_id INTEGER REFERENCES sites(id),
+  since TEXT,
+  purchased_on TEXT,
+  warranty_until TEXT,
+  notes TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  CHECK ((status = 'utplassert') = (site_id IS NOT NULL))
+);
+INSERT INTO devices_new SELECT * FROM devices;
+DROP TABLE devices;
+ALTER TABLE devices_new RENAME TO devices;
+CREATE INDEX devices_site ON devices(site_id);
+CREATE INDEX devices_model ON devices(model_id);
+CREATE INDEX devices_mac ON devices(mac);
+CREATE INDEX devices_status ON devices(status);
+
+CREATE TABLE placements_new (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  device_id INTEGER NOT NULL REFERENCES devices(id),
+  status TEXT NOT NULL CHECK (status IN ('lager','utplassert','kontroll','rma','utrangert')),
+  site_id INTEGER REFERENCES sites(id),
+  from_date TEXT NOT NULL,
+  to_date TEXT,
+  user_id INTEGER REFERENCES users(id),
+  comment TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+INSERT INTO placements_new SELECT * FROM placements;
+DROP TABLE placements;
+ALTER TABLE placements_new RENAME TO placements;
+CREATE INDEX placements_device ON placements(device_id);
+CREATE INDEX placements_site ON placements(site_id);
+CREATE UNIQUE INDEX placements_open ON placements(device_id) WHERE to_date IS NULL;
+
+-- Retursak: én per gang en enhet tas ut av drift (fra kunde eller fra lager)
+CREATE TABLE returns (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  device_id INTEGER NOT NULL REFERENCES devices(id),
+  customer_id INTEGER REFERENCES customers(id),
+  site_id INTEGER REFERENCES sites(id),
+  opened_date TEXT NOT NULL,
+  reason TEXT NOT NULL,
+  condition TEXT NOT NULL DEFAULT 'ukjent',
+  stage TEXT NOT NULL CHECK (stage IN ('kontroll','leverandor','lukket')),
+  rma_number TEXT NOT NULL DEFAULT '',
+  vendor TEXT NOT NULL DEFAULT '',
+  sent_date TEXT,
+  closed_date TEXT,
+  outcome TEXT CHECK (outcome IS NULL OR outcome IN ('lager','reparert','erstattet','kreditert','kassert')),
+  replaced_by INTEGER REFERENCES devices(id),        -- ny enhet satt inn hos kunden (bytte)
+  vendor_replacement INTEGER REFERENCES devices(id), -- enhet mottatt fra leverandør som erstatning
+  notes TEXT NOT NULL DEFAULT '',
+  user_id INTEGER REFERENCES users(id),
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  CHECK ((stage = 'lukket') = (outcome IS NOT NULL))
+);
+CREATE INDEX returns_device ON returns(device_id);
+CREATE INDEX returns_stage ON returns(stage);
+CREATE INDEX returns_customer ON returns(customer_id);
+CREATE UNIQUE INDEX returns_open ON returns(device_id) WHERE stage != 'lukket';
+SQL,
     ];
 }
 
 function migrate(PDO $db): void {
     $v = (int)$db->query('PRAGMA user_version')->fetchColumn();
-    foreach (migrations() as $n => $sql) {
-        if ($n <= $v) continue;
-        $db->beginTransaction();
-        try {
-            $db->exec($sql);
-            $db->exec('PRAGMA user_version = ' . (int)$n);
-            $db->commit();
-        } catch (Throwable $e) {
-            $db->rollBack();
-            throw $e;
+    $all = migrations();
+    if ($v >= max(array_keys($all))) return;
+    // Fremmednøkler av mens tabeller bygges om (SQLite sin anbefalte framgangsmåte), sjekkes før commit
+    $db->exec('PRAGMA foreign_keys = OFF');
+    try {
+        foreach ($all as $n => $sql) {
+            if ($n <= $v) continue;
+            $db->beginTransaction();
+            try {
+                $db->exec($sql);
+                if ($db->query('PRAGMA foreign_key_check')->fetch()) throw new RuntimeException("Migrering $n bryter fremmednøkler");
+                $db->exec('PRAGMA user_version = ' . (int)$n);
+                $db->commit();
+            } catch (Throwable $e) {
+                $db->rollBack();
+                throw $e;
+            }
         }
+    } finally {
+        $db->exec('PRAGMA foreign_keys = ON');
     }
 }
 

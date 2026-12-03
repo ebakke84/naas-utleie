@@ -34,19 +34,32 @@ page_head($s['name'], 'kunder', $s['number'] . ' ' . $s['customer']);
 </div>
 
 <form method="get" action="index.php">
-<input type="hidden" name="p" value="flytt">
 <input type="hidden" name="fra" value="<?= $id ?>">
 <div class="cardhead">
   <h2>Utstyr på siten (<?= count($devices) ?>)</h2>
   <?php if (can('tekniker')): ?>
   <div class="bar noprint">
-    <?php if ($devices): ?><button type="submit">Flytt / hent inn valgte</button><?php endif; ?>
+    <?php if ($devices): ?><button type="submit" name="p" value="flytt">Flytt valgte</button><button type="submit" name="p" value="retur_ny">Retur valgte</button><?php endif; ?>
     <?php if ($open): ?><a class="btn primary" href="<?= h(url('utplasser', ['site' => $id])) ?>">Legg til utstyr<?= $stock ? ' (' . $stock . ' på lager)' : '' ?></a><?php endif; ?>
   </div>
   <?php endif; ?>
 </div>
 <div class="card"><?php device_table($devices, can('tekniker') ? ['velg', 'pris'] : ['pris'], 'Ingen utstyr på siten.'); ?></div>
 </form>
+
+<?php $rets = q('SELECT r.*, d.serial, nd.serial AS replaced_by_serial FROM returns r JOIN devices d ON d.id = r.device_id LEFT JOIN devices nd ON nd.id = r.replaced_by WHERE r.site_id = ? ORDER BY r.opened_date DESC, r.id DESC LIMIT 20', [$id]); ?>
+<?php if ($rets): ?>
+<div class="card">
+  <h2>Returer og bytter fra siten</h2>
+  <table class="list admin"><thead><tr><th>Sak</th><th>Mottatt</th><th>Enhet</th><th>Årsak</th><th>Erstattet av</th><th>Status</th></tr></thead><tbody>
+<?php foreach ($rets as $r): ?>
+  <tr><td><a href="<?= h(url('retur_sak', ['id' => $r['id']])) ?>">#<?= (int)$r['id'] ?></a></td><td class="nowrap"><?= h(fmt_date($r['opened_date'])) ?></td>
+  <td class="mono"><a href="<?= h(url('enhet', ['id' => $r['device_id']])) ?>"><?= h($r['serial']) ?></a></td><td><?= h(RETURN_REASONS[$r['reason']] ?? '') ?></td>
+  <td class="mono"><?= $r['replaced_by'] ? '<a href="' . h(url('enhet', ['id' => $r['replaced_by']])) . '">' . h($r['replaced_by_serial']) . '</a>' : '<span class="muted">–</span>' ?></td><td class="nowrap"><?= return_stage_tag($r) ?></td></tr>
+<?php endforeach; ?>
+  </tbody></table>
+</div>
+<?php endif; ?>
 
 <?php if ($history): ?>
 <div class="card">

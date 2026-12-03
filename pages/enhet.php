@@ -4,6 +4,10 @@ $id = (int)get('id');
 $d = device_get($id);
 if (!$d) { http_response_code(404); page_head('Fant ikke enheten', 'utstyr'); echo '<div class="card"><p>Fant ikke enheten.</p></div>'; page_foot(); exit; }
 $hist = device_history($id);
+$returns = q('SELECT r.*, c.number AS cust_number, c.name AS customer FROM returns r LEFT JOIN customers c ON c.id = r.customer_id WHERE r.device_id = ? ORDER BY r.opened_date DESC, r.id DESC', [$id]);
+$openRet = null;
+foreach ($returns as $r) if ($r['stage'] !== 'lukket') $openRet = $r;
+$swaps = device_swaps($id);
 $log = can('admin') ? q("SELECT * FROM audit WHERE entity = 'enhet' AND entity_id = ? ORDER BY id DESC LIMIT 30", [$id]) : [];
 
 page_head($d['serial'], 'utstyr', $d['type'] . ' – ' . trim($d['vendor'] . ' ' . $d['model']));
@@ -14,7 +18,16 @@ page_head($d['serial'], 'utstyr', $d['type'] . ' – ' . trim($d['vendor'] . ' '
     <h2><span class="mono"><?= h($d['serial']) ?></span> <?= status_tag($d['status']) ?></h2>
     <?php if (can('tekniker')): ?>
     <div class="bar">
-      <?php if ($d['status'] !== 'utrangert'): ?><a class="btn primary" href="<?= h(url('flytt', ['devices' => [$id]])) ?>"><?= $d['status'] === 'utplassert' ? 'Flytt / hent inn' : 'Utplasser / endre status' ?></a><?php endif; ?>
+      <?php if ($d['status'] === 'utplassert'): ?>
+      <a class="btn primary" href="<?= h(url('flytt', ['devices' => [$id]])) ?>">Flytt</a>
+      <a class="btn" href="<?= h(url('bytte', ['id' => $id])) ?>">Bytt</a>
+      <a class="btn" href="<?= h(url('retur_ny', ['devices' => [$id]])) ?>">Retur</a>
+      <?php elseif ($d['status'] === 'lager'): ?>
+      <a class="btn primary" href="<?= h(url('flytt', ['devices' => [$id]])) ?>">Utplasser</a>
+      <a class="btn" href="<?= h(url('retur_ny', ['devices' => [$id], 'to' => 'kontroll'])) ?>">Til kontroll / kasser</a>
+      <?php elseif ($openRet): ?>
+      <a class="btn primary" href="<?= h(url('retur_sak', ['id' => $openRet['id']])) ?>">Retursak #<?= (int)$openRet['id'] ?></a>
+      <?php endif; ?>
       <a class="btn" href="<?= h(url('enhet_rediger', ['id' => $id])) ?>">Rediger</a>
     </div>
     <?php endif; ?>
@@ -32,6 +45,26 @@ page_head($d['serial'], 'utstyr', $d['type'] . ' – ' . trim($d['vendor'] . ' '
   </dl>
   <?php if ($d['notes'] !== ''): ?><p class="notes"><?= h($d['notes']) ?></p><?php endif; ?>
 </div>
+
+<?php if ($returns || array_filter($swaps)): ?>
+<div class="card">
+  <h2>Retur og bytte</h2>
+  <?php if (array_filter($swaps)): ?><p class="linkrow">
+    <?php if ($swaps['erstattet_av']): ?><span>Byttet ut <?= h(fmt_date($swaps['erstattet_av']['opened_date'])) ?>, erstattet av <a class="mono" href="<?= h(url('enhet', ['id' => $swaps['erstattet_av']['id']])) ?>"><?= h($swaps['erstattet_av']['serial']) ?></a></span><?php endif; ?>
+    <?php if ($swaps['erstatter']): ?><span>Satt inn <?= h(fmt_date($swaps['erstatter']['opened_date'])) ?> som erstatning for <a class="mono" href="<?= h(url('enhet', ['id' => $swaps['erstatter']['id']])) ?>"><?= h($swaps['erstatter']['serial']) ?></a></span><?php endif; ?>
+    <?php if ($swaps['fra_leverandor_for']): ?><span>Mottatt fra leverandør som erstatning for <a class="mono" href="<?= h(url('enhet', ['id' => $swaps['fra_leverandor_for']['id']])) ?>"><?= h($swaps['fra_leverandor_for']['serial']) ?></a> (<a href="<?= h(url('retur_sak', ['id' => $swaps['fra_leverandor_for']['return_id']])) ?>">retur #<?= (int)$swaps['fra_leverandor_for']['return_id'] ?></a>)</span><?php endif; ?>
+  </p><?php endif; ?>
+  <?php if ($returns): ?>
+  <table class="list admin"><thead><tr><th>Sak</th><th>Mottatt</th><th>Fra</th><th>Årsak</th><th>Status</th><th>RMA-nr</th></tr></thead><tbody>
+<?php foreach ($returns as $r): ?>
+    <tr><td><a href="<?= h(url('retur_sak', ['id' => $r['id']])) ?>">#<?= (int)$r['id'] ?></a></td><td class="nowrap"><?= h(fmt_date($r['opened_date'])) ?></td>
+    <td><?= $r['customer_id'] ? h($r['cust_number'] . ' ' . $r['customer']) : '<span class="muted">Lager</span>' ?></td>
+    <td><?= h(RETURN_REASONS[$r['reason']] ?? $r['reason']) ?></td><td class="nowrap"><?= return_stage_tag($r) ?></td><td class="mono"><?= h($r['rma_number']) ?></td></tr>
+<?php endforeach; ?>
+  </tbody></table>
+  <?php endif; ?>
+</div>
+<?php endif; ?>
 
 <div class="card">
   <h2>Historikk</h2>

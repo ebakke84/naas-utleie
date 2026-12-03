@@ -22,6 +22,7 @@ page_head($c['number'] . ' ' . $c['name'], 'kunder', 'Kunde ' . $c['number']);
   <div class="cardhead">
     <h2><?= h($c['name']) ?> <span class="tag <?= $c['status'] === 'aktiv' ? 'new' : '' ?>"><?= h(ucfirst($c['status'])) ?></span></h2>
     <div class="bar">
+      <a class="btn" href="<?= h(url('retur', ['stage' => 'alle', 'kunde' => $id])) ?>">Returer<?php $nr = (int)qv("SELECT COUNT(*) FROM returns WHERE customer_id = ? AND stage != 'lukket'", [$id]); echo $nr ? ' (' . $nr . ' åpne)' : ''; ?></a>
       <a class="btn" href="<?= h(url('eksport', ['type' => 'utstyr', 'kunde' => $id])) ?>">Eksporter utstyr</a>
       <?php if (can('tekniker')): ?><a class="btn" href="<?= h(url('kunde_rediger', ['id' => $id])) ?>">Rediger</a><?php endif; ?>
     </div>

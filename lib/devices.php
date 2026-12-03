@@ -173,3 +173,56 @@ function device_table(array $rows, array $cols = ['kunde', 'status'], string $em
 <?php endforeach; ?>
 </tbody></table></div>
 <?php }
+
+const AGE_BASIS = [
+    'kunde'    => 'Tid hos kunden',
+    'site'     => 'Tid på siten',
+    'innkjopt' => 'Alder fra innkjøp',
+];
+
+/**
+ * Utplasserte enheter med hvor lenge de har stått ute.
+ * basis: kunde (sammenhengende hos samme kunde, også om den er flyttet mellom kundens siter) | site | innkjopt.
+ * Returnerer rader med 'start' (dato) og 'years' (desimal), eldst først.
+ */
+function device_ages(string $basis, int $typeId = 0, int $custId = 0): array {
+    $where = ["d.status = 'utplassert'"]; $args = [];
+    if ($typeId) { $where[] = 't.id = ?'; $args[] = $typeId; }
+    if ($custId) { $where[] = 'c.id = ?'; $args[] = $custId; }
+    $rows = q(str_replace('SELECT d.id,', 'SELECT d.purchased_on, d.warranty_until, d.id,', DEVICE_LIST_SQL) . ' WHERE ' . implode(' AND ', $where), $args);
+    if (!$rows) return [];
+
+    $starts = [];
+    if ($basis === 'kunde' || $basis === 'innkjopt') {
+        // Gå bakover i historikken så lenge enheten sto hos samme kunde
+        $hist = [];
+        foreach (q("SELECT p.device_id, p.status, p.from_date, s.customer_id FROM placements p LEFT JOIN sites s ON s.id = p.site_id
+                WHERE p.device_id IN (SELECT id FROM devices WHERE status = 'utplassert') ORDER BY p.device_id, p.from_date DESC, p.id DESC") as $p) {
+            $hist[$p['device_id']][] = $p;
+        }
+        foreach ($rows as $d) {
+            $start = $d['since'];
+            if ($basis === 'innkjopt') {
+                $first = end($hist[$d['id']]);
+                $start = $d['purchased_on'] ?: ($first['from_date'] ?? $d['since']);
+            } else {
+                foreach ($hist[$d['id']] ?? [] as $p) {
+                    if ($p['status'] !== 'utplassert' || (int)$p['customer_id'] !== (int)$d['customer_id']) break;
+                    $start = $p['from_date'];
+                }
+            }
+            $starts[$d['id']] = $start;
+        }
+    }
+    $now = new DateTimeImmutable(today());
+    foreach ($rows as &$d) {
+        $d['start'] = $starts[$d['id']] ?? $d['since'];
+        $s = new DateTimeImmutable($d['start']);
+        $d['years'] = $s < $now ? $s->diff($now)->days / 365.25 : 0.0;
+    }
+    unset($d);
+    usort($rows, fn($a, $b) => [$a['start'], $a['serial']] <=> [$b['start'], $b['serial']]);
+    return $rows;
+}
+
+function fmt_years(float $y): string { return number_format($y, 1, ',', '') . ' år'; }

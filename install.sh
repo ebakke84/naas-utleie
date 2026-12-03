@@ -28,11 +28,12 @@ readonly FPM_SOCK=/run/php/naasutleie.sock
 readonly DB=$DATA_DIR/naasutleie.sqlite
 SRC_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 readonly SRC_DIR
-readonly APP_FILES=(index.php config.php app.js theme.js style.css lib/core.php lib/db.php lib/devices.php
+readonly APP_FILES=(index.php config.php app.js theme.js style.css lib/core.php lib/db.php lib/devices.php lib/returns.php
     pages/admin.php pages/avtale_rediger.php pages/brukere.php pages/eksport.php pages/enhet.php pages/enhet_ny.php
     pages/enhet_rediger.php pages/flytt.php pages/import.php pages/kunde.php pages/kunde_rediger.php pages/kunder.php
     pages/lager.php pages/logg.php pages/login.php pages/logout.php pages/modeller.php pages/oversikt.php pages/profil.php
-    pages/site.php pages/site_rediger.php pages/sok.php pages/utplasser.php pages/utstyr.php bin/user.php bin/backup.sh)
+    pages/site.php pages/site_rediger.php pages/sok.php pages/utplasser.php pages/utstyr.php
+    pages/bytte.php pages/levetid.php pages/retur.php pages/retur_ny.php pages/retur_sak.php bin/user.php bin/backup.sh)
 readonly DEPLOY_FILES=(deploy/php-fpm-naasutleie.conf deploy/logrotate-naasutleie deploy/naasutleie-backup.service deploy/naasutleie-backup.timer)
 readonly BACKUP_UNIT=/etc/systemd/system/naasutleie-backup.service
 readonly BACKUP_TIMER=/etc/systemd/system/naasutleie-backup.timer

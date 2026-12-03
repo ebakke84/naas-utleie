@@ -2,7 +2,7 @@
 
 // Bekreftelse før skjema sendes (data-confirm="Tekst")
 document.addEventListener('submit', (e) => {
-  const msg = e.target.dataset.confirm;
+  const msg = (e.submitter && e.submitter.dataset.confirm) || e.target.dataset.confirm;
   if (msg && !window.confirm(msg)) e.preventDefault();
 });
 
@@ -18,14 +18,11 @@ document.addEventListener('click', (e) => {
   if (e.target.closest('[data-print]')) window.print();
 });
 
-// Hent inn: vis/skjul site-valg avhengig av status
-const statusSel = document.getElementById('newstatus');
-if (statusSel) {
-  const sync = () => {
-    const row = document.getElementById('siterow');
-    if (row) row.hidden = statusSel.value !== 'utplassert';
-  };
-  statusSel.addEventListener('change', sync);
+// Retur: vis RMA-felter bare når enheten går rett til leverandør
+const retTo = document.getElementById('retto');
+if (retTo) {
+  const sync = () => document.querySelectorAll('.rmafield').forEach((el) => { el.hidden = retTo.value !== 'rma'; });
+  retTo.addEventListener('change', sync);
   sync();
 }
 

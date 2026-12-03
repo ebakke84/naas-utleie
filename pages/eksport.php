@@ -50,6 +50,27 @@ if ($type === 'utstyr') {
         'Status', 'Siden', 'Innkjøpt', 'Garanti til', 'Pris/mnd'], $rows);
 }
 
+if ($type === 'retur') {
+    $rows = return_list(['stage' => get('stage', 'alle'), 'kunde' => (int)get('kunde'), 'reason' => get('reason'), 'outcome' => get('outcome'), 'q' => get('q')], 100000);
+    audit('eksport', 'retur', null, 'Eksporterte ' . count($rows) . ' retursaker');
+    csv_out('retur', ['Sak', 'Mottatt', 'Serienummer', 'MAC', 'Type', 'Produsent', 'Modell', 'Kundenr', 'Kunde', 'Site', 'Årsak', 'Tilstand', 'Status',
+        'Leverandør', 'RMA-nr', 'Sendt', 'Lukket', 'Utfall', 'Erstattet av (hos kunde)', 'Erstatning fra leverandør', 'Dager', 'Notater'],
+        array_map(fn($r) => [$r['id'], $r['opened_date'], $r['serial'], $r['mac'], $r['type'], $r['model_vendor'], $r['model'], $r['cust_number'], $r['customer'], $r['site'],
+            RETURN_REASONS[$r['reason']] ?? $r['reason'], RETURN_CONDITIONS[$r['condition']] ?? $r['condition'], RETURN_STAGES[$r['stage']] ?? $r['stage'],
+            $r['vendor'], $r['rma_number'], $r['sent_date'], $r['closed_date'], RETURN_OUTCOMES[$r['outcome']] ?? '', $r['replaced_by_serial'], $r['vendor_replacement_serial'],
+            $r['days'], $r['notes']], $rows));
+}
+
+if ($type === 'levetid') {
+    $basis = isset(AGE_BASIS[get('basis')]) ? get('basis') : 'kunde';
+    $min = (float)str_replace(',', '.', get('ar', '0'));
+    $rows = array_filter(device_ages($basis, (int)get('type'), (int)get('kunde')), fn($d) => $d['years'] >= $min);
+    audit('eksport', 'enhet', null, 'Eksporterte levetid (' . count($rows) . ' enheter, minst ' . $min . ' år)');
+    csv_out('levetid', ['Kundenr', 'Kunde', 'Site', 'Type', 'Produsent', 'Modell', 'Serienummer', 'MAC', AGE_BASIS[$basis] . ' fra', 'År', 'Innkjøpt', 'Garanti til'],
+        array_map(fn($d) => [$d['cust_number'], $d['customer'], $d['site'], $d['type'], $d['vendor'], $d['model'], $d['serial'], $d['mac'], $d['start'],
+            number_format($d['years'], 1, ',', ''), $d['purchased_on'], $d['warranty_until']], $rows));
+}
+
 if ($type === 'historikk' && can('admin')) {
     audit('eksport', 'plassering', null, 'Eksporterte full historikk');
     csv_out('historikk', ['Serienummer', 'Type', 'Modell', 'Status', 'Kundenr', 'Kunde', 'Site', 'Fra', 'Til', 'Utført av', 'Kommentar'],

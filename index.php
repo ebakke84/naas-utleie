@@ -3,6 +3,7 @@
 declare(strict_types=1);
 require __DIR__ . '/lib/core.php';
 require __DIR__ . '/lib/devices.php';
+require __DIR__ . '/lib/returns.php';
 
 // Side => minste rolle som kreves
 const PAGES = [
@@ -23,6 +24,11 @@ const PAGES = [
     'flytt'      => 'tekniker',
     'utplasser'  => 'tekniker',
     'lager'      => 'les',
+    'retur'      => 'les',
+    'retur_sak'  => 'les',
+    'retur_ny'   => 'tekniker',
+    'bytte'      => 'tekniker',
+    'levetid'    => 'les',
     'eksport'    => 'les',
     'profil'     => 'les',
     'admin'      => 'admin',

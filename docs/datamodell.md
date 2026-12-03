@@ -19,6 +19,7 @@ customers 1 ─── n sites 1 ─── n placements n ─── 1 devices n �
 | `models` | `type_id`, `vendor`, `name`, `sku`, `monthly_price`, `active` | Prisen brukes til listepris per kunde og i eksport |
 | `devices` | `model_id`, `serial` (unik), `mac`, `asset_tag`, `status`, `site_id`, `since`, `purchased_on`, `warranty_until`, `notes` | `status`/`site_id`/`since` er en kopi av den åpne plasseringen, for raske oppslag |
 | `placements` | `device_id`, `status`, `site_id`, `from_date`, `to_date`, `user_id`, `comment` | Historikken. Maks én åpen rad per enhet (unik indeks) |
+| `returns` | `device_id`, `customer_id`, `site_id`, `opened_date`, `reason`, `condition`, `stage` (kontroll/leverandor/lukket), `rma_number`, `vendor`, `sent_date`, `closed_date`, `outcome`, `replaced_by`, `vendor_replacement`, `notes` | Retursak. Maks én åpen sak per enhet. `replaced_by` er enheten som ble satt inn hos kunden ved bytte, `vendor_replacement` er enheten leverandøren sendte. Databasen håndhever at lukket sak har utfall og åpen sak ikke har det |
 | `users` | `name`, `email` (unik), `role` (admin/tekniker/les), `pw_hash`, `active`, `last_login` | |
 | `audit` | `ts`, `user_id`, `user_name`, `action`, `entity`, `entity_id`, `summary`, `details` | Revisjonslogg. `details` er JSON med felt som endret seg (før → etter) |
 | `settings` | `k`, `v` | Tittel og første kundenummer |
@@ -30,10 +31,23 @@ customers 1 ─── n sites 1 ─── n placements n ─── 1 devices n �
 |---|---|---|
 | `lager` | Ledig, kan utplasseres | Ingen |
 | `utplassert` | Står hos kunde | Påkrevd |
-| `rma` | Til reparasjon/bytte hos leverandør | Ingen |
+| `kontroll` | Kommet i retur, venter på kontroll | Ingen |
+| `rma` | Hos leverandør (RMA) | Ingen |
 | `utrangert` | Ute av drift for godt | Ingen |
 
 Databasen håndhever at `site_id` er satt hvis og bare hvis status er `utplassert`.
+
+Statusene `kontroll` og `rma` settes bare via en retursak (`lib/returns.php`), som igjen bruker `device_place()`. Plasseringshistorikken får en kommentar som starter med «Retur #N:», så hvert steg i saken også står i enhetens historikk.
+
+## Retur og bytte
+
+- `return_open()` åpner sak og tar enheten ut av drift (fra site eller lager). Mål: kontroll, rett på lager (saken lukkes), rett til leverandør, eller kassering (saken lukkes).
+- `return_step()` flytter saken videre: fra kontroll til OK/lager, leverandør eller kassering; fra leverandør til reparert, erstattet, kreditert eller kassert.
+- `device_swap()` åpner retursak for gammel enhet med `replaced_by` = ny enhet, og setter ny enhet inn på samme site samme dato. Alt i én transaksjon.
+
+## Levetid
+
+`device_ages()` i `lib/devices.php` regner tid ute for alle utplasserte enheter. «Tid hos kunden» går bakover i `placements` så lenge radene er utplassert hos samme kunde, så flytting mellom en kundes siter ikke nullstiller tiden.
 
 ## Regler for plassering
 
@@ -51,5 +65,8 @@ Datoen kan ikke være før den åpne plasseringen startet. Det går ikke an å p
 Antall lagres ikke som et tall. Det telles fra enhetene, så det kan aldri komme ut av synk. Startdato for en enhet på en site er `from_date` på plasseringen. «Kunde siden» er den tidligste plasseringen hos kunden.
 
 ## Migreringer
+
+Migrering 2 la til status `kontroll` (tabellene `devices` og `placements` bygges om, fordi SQLite ikke kan endre en CHECK) og tabellen `returns`. Fremmednøkler slås av under migreringen og sjekkes med `foreign_key_check` før commit.
+
 
 `PRAGMA user_version` holder styr på hvilke migreringer som er kjørt. Nye endringer legges til som et nytt nummer nederst i `migrations()` i `lib/db.php`, og kjøres automatisk ved første forespørsel etter oppdatering.

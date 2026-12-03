@@ -167,6 +167,41 @@ details.card[open] > summary { margin-bottom:10px; }
 .timeline .when { color:var(--mut); font-size:12px; }
 .timeline .what { font-weight:600; }
 
+/* Retur og levetid */
+.warnnum { color:var(--wn); font-weight:650; }
+.bars { display:grid; gap:4px; }
+.barrow { display:grid; grid-template-columns:72px 1fr 44px; gap:10px; align-items:center; padding:3px 6px; border-radius:6px; color:var(--fg); }
+.barrow:hover { background:var(--hov); text-decoration:none; }
+.barrow .lbl { font-size:12.5px; color:var(--mut); }
+.barrow .num { text-align:right; font-variant-numeric:tabular-nums; font-weight:600; }
+.barrow .track { height:10px; background:var(--head); border:1px solid var(--line); border-radius:999px; overflow:hidden; }
+.barrow .fill { display:block; height:100%; background:var(--blue); border-radius:999px; }
+.barrow.hit .fill { background:var(--wn); }
+.barrow.hit .lbl { color:var(--fg); font-weight:600; }
+.cardhead .seg { flex-wrap:wrap; }
+.linkrow { display:flex; flex-wrap:wrap; gap:6px 14px; }
+.fill.w0 { width:0%; }
+.fill.w5 { width:5%; }
+.fill.w10 { width:10%; }
+.fill.w15 { width:15%; }
+.fill.w20 { width:20%; }
+.fill.w25 { width:25%; }
+.fill.w30 { width:30%; }
+.fill.w35 { width:35%; }
+.fill.w40 { width:40%; }
+.fill.w45 { width:45%; }
+.fill.w50 { width:50%; }
+.fill.w55 { width:55%; }
+.fill.w60 { width:60%; }
+.fill.w65 { width:65%; }
+.fill.w70 { width:70%; }
+.fill.w75 { width:75%; }
+.fill.w80 { width:80%; }
+.fill.w85 { width:85%; }
+.fill.w90 { width:90%; }
+.fill.w95 { width:95%; }
+.fill.w100 { width:100%; }
+
 @media (max-width:640px) {
   main { padding:18px 12px; }
   .top { flex-wrap:wrap; }
