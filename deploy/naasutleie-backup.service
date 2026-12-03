@@ -1,0 +1,10 @@
+# Administreres av NaaS Utleie install.sh – endringer overskrives
+[Unit]
+Description=NaaS Utleie – sikkerhetskopi av databasen
+
+[Service]
+Type=oneshot
+User=naasutleie
+Group=naasutleie
+ExecStart=/var/www/naasutleie/bin/backup.sh /var/lib/naasutleie/naasutleie.sqlite /var/lib/naasutleie/backup
+Nice=10

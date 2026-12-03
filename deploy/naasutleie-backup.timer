@@ -1,0 +1,11 @@
+# Administreres av NaaS Utleie install.sh – endringer overskrives
+[Unit]
+Description=NaaS Utleie – nattlig sikkerhetskopi
+
+[Timer]
+OnCalendar=*-*-* 02:30:00
+RandomizedDelaySec=20m
+Persistent=true
+
+[Install]
+WantedBy=timers.target
