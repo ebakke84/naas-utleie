@@ -93,9 +93,12 @@ Skriptet installerer selv det som mangler, med `apt --no-upgrade`: `php-fpm` (8.
 
 ## Installasjon
 
+Repoet er privat, så serveren må logge inn mot GitHub. Enklest er GitHub CLI:
+
 ```bash
-sudo apt install git
-git clone https://github.com/ebakke84/naas-utleie.git ~/naas-utleie
+sudo apt update && sudo apt install -y nginx git gh
+gh auth login                                  # følg instruksjonene, velg HTTPS
+gh repo clone ebakke84/naas-utleie ~/naas-utleie
 cd ~/naas-utleie
 sudo ./install.sh --check     # anbefalt først: kontroller + plan, endrer ingenting
 sudo ./install.sh
@@ -149,6 +152,24 @@ Lagrede valg brukes på nytt. Databasen migreres automatisk ved første forespø
 | `sudo ./install.sh --uninstall` | Fjern appen (database beholdes) |
 | `sudo ./install.sh --uninstall --purge` | Fjern alt, også database og systembruker |
 
+## Sikkerhetskopi
+
+`install.sh` setter opp en systemd-timer (i stedet for cron) som tar backup hver natt kl. 02:30, med opptil 20 minutter tilfeldig forsinkelse. Var serveren av, kjøres den ved oppstart.
+
+- `bin/backup.sh` kjører som systembrukeren `naasutleie` og bruker `sqlite3 .backup`, som er trygt mens appen er i bruk.
+- Kopien sjekkes med `PRAGMA integrity_check` og pakkes med gzip.
+- Filene havner i `/var/lib/naasutleie/backup/naasutleie-ÅÅÅÅMMDD-TTMMSS.sqlite.gz` og kan bare leses av appbrukeren.
+- Kopier eldre enn 14 dager slettes.
+
+```bash
+systemctl list-timers naasutleie-backup.timer   # neste kjøring
+sudo systemctl start naasutleie-backup          # ta backup nå
+journalctl -u naasutleie-backup                 # logg / feil
+ls -lh /var/lib/naasutleie/backup/
+```
+
+**Viktig:** backupen ligger på samme server. Kopier mappen jevnlig til et annet sted (NAS, annen server eller objektlagring), for eksempel med rsync.
+
 ### Gjenopprette fra sikkerhetskopi
 
 ```bash
@@ -159,6 +180,23 @@ sudo rm /var/lib/naasutleie/restore.sqlite
 ```
 
 `.restore` erstatter innholdet trygt mens appen kjører. Andre nettsteder på serveren påvirkes ikke.
+
+---
+
+## Sikkerhet
+
+| Område | Løsning |
+|---|---|
+| Passord | Lagres som bcrypt-hash (`password_hash`) med eget salt per bruker. Kan ikke dekrypteres. Minst 12 tegn |
+| Innlogging | Sperres etter 5 feil per IP per 15 minutter. nginx har i tillegg rate limiting |
+| Sesjon | Cookie med HttpOnly, Secure og SameSite=Strict. Ny sesjons-ID ved innlogging. Utlogging etter 8 timer uten aktivitet |
+| Skjema | CSRF-token på alle POST |
+| Nettleser | Streng Content-Security-Policy (ingen inline-skript), HSTS, X-Frame-Options |
+| Database | Alle spørringer med parametre. Databasen ligger utenfor webroot og kan bare leses av appbrukeren |
+| Tilgang | Roller sjekkes på serveren for hver side. Alle endringer logges i revisjonsloggen |
+| nginx | Bare `index.php`, `style.css`, `app.js` og `theme.js` er tilgjengelige. Alt annet gir 404 |
+
+Begrensninger: det finnes ikke tofaktor (2FA), og database og backup er ikke kryptert på disk. Anbefalt oppsett er derfor å begrense nettstedet til kontor- og VPN-adresser med `--site-allow`. Skal siden være åpen mot internett, bør 2FA legges til først.
 
 ---
 
