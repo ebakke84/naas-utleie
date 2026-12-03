@@ -1,0 +1,210 @@
+<?php
+// NaaS Utleie – database, skjema og migreringer
+declare(strict_types=1);
+
+const DEVICE_STATUS = [
+    'lager'      => 'På lager',
+    'utplassert' => 'Utplassert',
+    'rma'        => 'RMA/service',
+    'utrangert'  => 'Utrangert',
+];
+const ROLES = [
+    'admin'   => 'Admin',
+    'tekniker'=> 'Tekniker',
+    'les'     => 'Lesetilgang',
+];
+
+function db(): PDO {
+    static $pdo = null;
+    if ($pdo) return $pdo;
+    $path = cfg('db_path', __DIR__ . '/../data/naasutleie.sqlite');
+    $dir = dirname($path);
+    if (!is_dir($dir)) mkdir($dir, 0770, true);
+    $pdo = new PDO('sqlite:' . $path, null, null, [
+        PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+        PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
+    ]);
+    $pdo->exec('PRAGMA foreign_keys = ON');
+    $pdo->exec('PRAGMA journal_mode = WAL');
+    $pdo->exec('PRAGMA busy_timeout = 5000');
+    migrate($pdo);
+    return $pdo;
+}
+
+/** Migreringer kjøres i rekkefølge. Legg ALLTID til nye på slutten – endre aldri en eksisterende. */
+function migrations(): array {
+    return [
+        1 => <<<SQL
+CREATE TABLE settings (k TEXT PRIMARY KEY, v TEXT);
+CREATE TABLE login_attempts (ip TEXT NOT NULL, ts INTEGER NOT NULL);
+
+CREATE TABLE users (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  name TEXT NOT NULL,
+  email TEXT NOT NULL UNIQUE COLLATE NOCASE,
+  role TEXT NOT NULL CHECK (role IN ('admin','tekniker','les')),
+  pw_hash TEXT NOT NULL,
+  active INTEGER NOT NULL DEFAULT 1,
+  last_login TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE customers (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  number TEXT NOT NULL UNIQUE CHECK (length(number) = 6 AND number GLOB '[0-9][0-9][0-9][0-9][0-9][0-9]'),
+  name TEXT NOT NULL,
+  org_nr TEXT NOT NULL DEFAULT '',
+  contact_name TEXT NOT NULL DEFAULT '',
+  email TEXT NOT NULL DEFAULT '',
+  phone TEXT NOT NULL DEFAULT '',
+  status TEXT NOT NULL DEFAULT 'aktiv' CHECK (status IN ('aktiv','avsluttet')),
+  notes TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE sites (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  customer_id INTEGER NOT NULL REFERENCES customers(id),
+  name TEXT NOT NULL,
+  address TEXT NOT NULL DEFAULT '',
+  postal_code TEXT NOT NULL DEFAULT '',
+  city TEXT NOT NULL DEFAULT '',
+  contact_name TEXT NOT NULL DEFAULT '',
+  contact_phone TEXT NOT NULL DEFAULT '',
+  notes TEXT NOT NULL DEFAULT '',
+  active INTEGER NOT NULL DEFAULT 1,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX sites_customer ON sites(customer_id);
+
+CREATE TABLE contracts (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  customer_id INTEGER NOT NULL REFERENCES customers(id),
+  name TEXT NOT NULL DEFAULT 'NaaS-avtale',
+  start_date TEXT NOT NULL,
+  months INTEGER NOT NULL DEFAULT 36,
+  notice_months INTEGER NOT NULL DEFAULT 3,
+  end_date TEXT,
+  notes TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX contracts_customer ON contracts(customer_id);
+
+CREATE TABLE device_types (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  name TEXT NOT NULL UNIQUE,
+  sort INTEGER NOT NULL DEFAULT 100
+);
+
+CREATE TABLE models (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  type_id INTEGER NOT NULL REFERENCES device_types(id),
+  vendor TEXT NOT NULL DEFAULT '',
+  name TEXT NOT NULL,
+  sku TEXT NOT NULL DEFAULT '',
+  monthly_price REAL,
+  active INTEGER NOT NULL DEFAULT 1
+);
+
+CREATE TABLE devices (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  model_id INTEGER NOT NULL REFERENCES models(id),
+  serial TEXT NOT NULL UNIQUE COLLATE NOCASE,
+  mac TEXT NOT NULL DEFAULT '',
+  asset_tag TEXT NOT NULL DEFAULT '',
+  status TEXT NOT NULL DEFAULT 'lager' CHECK (status IN ('lager','utplassert','rma','utrangert')),
+  site_id INTEGER REFERENCES sites(id),
+  since TEXT,
+  purchased_on TEXT,
+  warranty_until TEXT,
+  notes TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  CHECK ((status = 'utplassert') = (site_id IS NOT NULL))
+);
+CREATE INDEX devices_site ON devices(site_id);
+CREATE INDEX devices_model ON devices(model_id);
+CREATE INDEX devices_mac ON devices(mac);
+
+-- Historikk: én rad per periode en enhet har vært et sted. Åpen rad (to_date IS NULL) = nå.
+CREATE TABLE placements (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  device_id INTEGER NOT NULL REFERENCES devices(id),
+  status TEXT NOT NULL CHECK (status IN ('lager','utplassert','rma','utrangert')),
+  site_id INTEGER REFERENCES sites(id),
+  from_date TEXT NOT NULL,
+  to_date TEXT,
+  user_id INTEGER REFERENCES users(id),
+  comment TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX placements_device ON placements(device_id);
+CREATE INDEX placements_site ON placements(site_id);
+CREATE UNIQUE INDEX placements_open ON placements(device_id) WHERE to_date IS NULL;
+
+CREATE TABLE audit (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  ts TEXT NOT NULL DEFAULT (datetime('now')),
+  user_id INTEGER REFERENCES users(id),
+  user_name TEXT NOT NULL DEFAULT '',
+  action TEXT NOT NULL,
+  entity TEXT NOT NULL,
+  entity_id INTEGER,
+  summary TEXT NOT NULL DEFAULT '',
+  details TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX audit_entity ON audit(entity, entity_id);
+
+INSERT INTO device_types(name, sort) VALUES ('Brannmur', 10), ('Switch', 20), ('Aksesspunkt', 30);
+SQL,
+    ];
+}
+
+function migrate(PDO $db): void {
+    $v = (int)$db->query('PRAGMA user_version')->fetchColumn();
+    foreach (migrations() as $n => $sql) {
+        if ($n <= $v) continue;
+        $db->beginTransaction();
+        try {
+            $db->exec($sql);
+            $db->exec('PRAGMA user_version = ' . (int)$n);
+            $db->commit();
+        } catch (Throwable $e) {
+            $db->rollBack();
+            throw $e;
+        }
+    }
+}
+
+function setting(string $k, ?string $default = null): ?string {
+    $st = db()->prepare('SELECT v FROM settings WHERE k = ?');
+    $st->execute([$k]);
+    $v = $st->fetchColumn();
+    return $v === false ? $default : $v;
+}
+function set_setting(string $k, string $v): void {
+    db()->prepare('INSERT INTO settings(k,v) VALUES(?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v')->execute([$k, $v]);
+}
+
+/** Kjør en spørring og hent alle rader. */
+function q(string $sql, array $args = []): array {
+    $st = db()->prepare($sql);
+    $st->execute($args);
+    return $st->fetchAll();
+}
+/** Én rad eller null. */
+function q1(string $sql, array $args = []): ?array {
+    $st = db()->prepare($sql);
+    $st->execute($args);
+    $r = $st->fetch();
+    return $r === false ? null : $r;
+}
+/** Én verdi. */
+function qv(string $sql, array $args = []) {
+    $st = db()->prepare($sql);
+    $st->execute($args);
+    return $st->fetchColumn();
+}
+function exec_sql(string $sql, array $args = []): int {
+    $st = db()->prepare($sql);
+    $st->execute($args);
+    return $st->rowCount();
+}

@@ -1,0 +1,182 @@
+/* NaaS Utleie – samme designsystem som UniFi Spec og UniFi Billing (farger, typografi, kort, segmentknapper, lys/mørk) */
+:root {
+  --fg:#16181d; --mut:#6b7280; --line:#e6e8ec; --bg:#f5f6f8; --card:#fff; --head:#fafbfc; --hov:#f3f5f8;
+  --blue:#006fff; --up:#067647; --upb:#ecfdf3; --dn:#b42318; --dnb:#fef3f2; --chg:#006fff; --chgb:#eef4ff;
+  --wn:#b54708; --wnb:#fffaeb; --gr:#475467; --grb:#f2f4f7; color-scheme:light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme=light]) {
+    --fg:#eceef1; --mut:#8d929b; --line:#2a2c32; --bg:#0b0c0e; --card:#16171b; --head:#1d1e23; --hov:#202228;
+    --blue:#3d8bff; --up:#3ccf80; --upb:rgba(47,191,113,.14); --dn:#ff6b5f; --dnb:rgba(240,68,56,.16);
+    --chg:#5c9dff; --chgb:rgba(0,111,255,.17); --wn:#f5a524; --wnb:rgba(245,165,36,.15);
+    --gr:#b4b9c2; --grb:rgba(141,146,155,.18); color-scheme:dark;
+  }
+}
+:root[data-theme=dark] {
+  --fg:#eceef1; --mut:#8d929b; --line:#2a2c32; --bg:#0b0c0e; --card:#16171b; --head:#1d1e23; --hov:#202228;
+  --blue:#3d8bff; --up:#3ccf80; --upb:rgba(47,191,113,.14); --dn:#ff6b5f; --dnb:rgba(240,68,56,.16);
+  --chg:#5c9dff; --chgb:rgba(0,111,255,.17); --wn:#f5a524; --wnb:rgba(245,165,36,.15);
+  --gr:#b4b9c2; --grb:rgba(141,146,155,.18); color-scheme:dark;
+}
+
+* { box-sizing:border-box; }
+[hidden] { display:none !important; }
+body { margin:0; font:14px/1.45 Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; background:var(--bg); color:var(--fg); }
+main { max-width:1180px; margin:0 auto; padding:28px 20px; }
+a { color:var(--blue); text-decoration:none; }
+a:hover { text-decoration:underline; }
+code, pre { font:12.5px ui-monospace,"SF Mono",Menlo,Consolas,monospace; background:var(--grb); border-radius:6px; }
+code { padding:1px 6px; }
+pre { padding:10px 12px; overflow-x:auto; }
+pre code { background:none; padding:0; }
+
+/* Topp: logo, tittel, navigasjon, lys/mørk */
+.top { display:flex; align-items:center; gap:12px; margin-bottom:20px; }
+.top .grow { flex:1; min-width:0; }
+.mark { width:40px; height:40px; border-radius:10px; background:var(--blue); display:grid; place-items:center; flex:none; }
+.mark svg { width:22px; height:22px; }
+h1 { font-size:21px; margin:0; font-weight:650; }
+.sub { color:var(--mut); font-size:13px; }
+h2 { font-size:15px; margin:26px 0 10px; font-weight:650; }
+.card > h2 { margin-top:0; }
+h3 { font-size:14px; margin:20px 0 8px; font-weight:650; }
+.sc { font-weight:400; color:var(--mut); font-size:12px; margin-left:6px; }
+.muted { color:var(--mut); font-weight:400; }
+.small { font-size:12px; }
+
+/* Segmentknapper (navigasjon og admin-faner) */
+.seg { display:inline-flex; border:1px solid var(--line); border-radius:8px; overflow:hidden; background:var(--card); }
+.seg a, .seg button { border:0; border-radius:0; padding:6px 13px; color:var(--fg); background:none; font:inherit; }
+.seg a:hover, .seg button:hover { background:var(--hov); text-decoration:none; }
+.seg a + a { border-left:1px solid var(--line); }
+.seg a.on, .seg button.on { background:var(--blue); color:#fff; border-color:var(--blue); }
+
+/* Knapper og felt */
+button, .btn { display:inline-block; font:inherit; color:var(--fg); background:var(--card); border:1px solid var(--line); border-radius:8px; padding:6px 11px; cursor:pointer; text-decoration:none; }
+button:hover, .btn:hover { background:var(--hov); text-decoration:none; }
+.icon { width:34px; height:34px; padding:0; display:grid; place-items:center; flex:none; }
+.btn.primary, button.primary { background:var(--blue); border-color:var(--blue); color:#fff; font-weight:600; }
+.btn.primary:hover, button.primary:hover { filter:brightness(1.08); background:var(--blue); }
+.btn.danger, button.danger { color:var(--dn); }
+.btn.danger:hover, button.danger:hover { background:var(--dnb); }
+.btn.small, button.small { padding:4px 9px; font-size:12.5px; }
+input, select, textarea { font:inherit; color:var(--fg); background:var(--card); border:1px solid var(--line); border-radius:8px; padding:6px 11px; width:100%; }
+input:focus, select:focus, textarea:focus, button:focus-visible, .seg a:focus-visible { outline:2px solid var(--blue); outline-offset:1px; }
+label { display:block; font-size:12.5px; color:var(--mut); }
+label > input, label > select, label > textarea { margin-top:4px; font-size:14px; }
+label.check { display:flex; align-items:center; gap:6px; font-size:13px; align-self:end; padding-bottom:7px; cursor:pointer; }
+label.check input { width:auto; margin:0; }
+
+/* Kort og fliser */
+.card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:14px 16px; margin-bottom:10px; overflow-x:auto; }
+.card:has(> table.list:first-child) { padding:0; overflow:hidden; }
+.card:has(> table.list.admin) { overflow:hidden; }
+.card.narrow { max-width:380px; margin:40px auto; }
+.card.narrow label { margin-bottom:12px; }
+.tiles { display:grid; grid-template-columns:repeat(auto-fit,minmax(140px,1fr)); gap:10px; margin-bottom:10px; }
+.tile { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:12px 14px; }
+.tile b { display:block; font-size:26px; font-weight:650; font-variant-numeric:tabular-nums; line-height:1.2; }
+.tile span { color:var(--mut); font-size:12px; }
+a.tile { color:inherit; text-decoration:none; }
+a.tile:hover { background:var(--hov); text-decoration:none; }
+.bar { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin:14px 0 10px; }
+footer { color:var(--mut); font-size:12px; margin-top:14px; }
+
+/* Tabeller */
+table { width:100%; border-collapse:collapse; }
+td, th { padding:7px 12px; text-align:left; border-bottom:1px solid var(--line); font-size:13px; vertical-align:top; }
+th { color:var(--mut); font-weight:500; background:var(--head); white-space:nowrap; }
+tbody tr:hover td { background:var(--hov); }
+tbody tr:last-child td { border-bottom:0; }
+.n, .r { text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap; }
+.n { width:74px; }
+.nowrap { white-space:nowrap; }
+.qty { font-size:16px; font-weight:650; color:var(--blue); }
+.sku { font-variant-numeric:tabular-nums; white-space:nowrap; font-weight:600; }
+.desc { color:var(--mut); font-size:12.5px; margin-top:2px; }
+.why { color:var(--mut); font-size:11.5px; margin-top:3px; opacity:.85; }
+tr.tot td { font-weight:650; background:var(--head); border-top:2px solid var(--line); border-bottom:0; }
+table.admin td { vertical-align:middle; }
+table.list:not(.admin) td { padding-top:9px; padding-bottom:9px; }
+.card > table.list.admin { margin:4px -16px -14px; width:calc(100% + 32px); }
+.card > table.list.admin td:first-child, .card > table.list.admin th:first-child { padding-left:16px; }
+.card > table.list.admin td:last-child, .card > table.list.admin th:last-child { padding-right:16px; }
+tr.inactive td { opacity:.5; }
+
+/* Etiketter */
+.tag { display:inline-block; margin-left:8px; padding:0 7px; border-radius:999px; font-size:11px; font-weight:600; vertical-align:1px; color:var(--gr); background:var(--grb); }
+.tag.chg { color:var(--chg); background:var(--chgb); }
+.tag.new { color:var(--up); background:var(--upb); }
+.tag.gone { color:var(--dn); background:var(--dnb); }
+
+/* Meldinger */
+.flash { padding:9px 14px; border-radius:10px; margin-bottom:10px; font-size:13px; border:1px solid transparent; }
+.flash.ok { background:var(--upb); color:var(--up); }
+.flash.err { background:var(--dnb); color:var(--dn); }
+.flash.warn { background:var(--wnb); color:var(--wn); }
+
+/* Admin */
+.adminbar { display:flex; justify-content:space-between; align-items:center; margin-bottom:14px; gap:10px; }
+.grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(220px,1fr)); gap:12px; }
+.grid .wide { grid-column:1 / -1; }
+.row { display:flex; gap:8px; align-items:center; margin-top:8px; }
+.row input { flex:1; }
+input.tiny, .row input.tiny { width:64px; flex:none; }
+form.inline { display:inline; }
+.danger-zone { box-shadow:inset 3px 0 0 var(--dn); }
+
+/* Søk i toppen */
+.top form.search { flex:0 1 280px; }
+.top form.search input { padding:6px 11px; }
+
+/* Lister og felter */
+.empty { padding:28px; text-align:center; color:var(--mut); margin:0; }
+.scroll { overflow-x:auto; }
+.mono { font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace; font-size:12.5px; }
+td.chk, th.chk { width:34px; padding-right:0; }
+td.chk input, th.chk input { width:auto; margin:0; }
+.tag:first-child { margin-left:0; }
+.tag.warn { color:var(--wn); background:var(--wnb); }
+.kv { display:grid; grid-template-columns:repeat(auto-fill,minmax(200px,1fr)); gap:10px 18px; margin:0; }
+.kv dt { color:var(--mut); font-size:12px; }
+.kv dd { margin:2px 0 0; overflow-wrap:anywhere; }
+.form-actions { display:flex; gap:8px; margin-top:14px; flex-wrap:wrap; }
+.cardhead { display:flex; justify-content:space-between; align-items:center; gap:10px; margin-bottom:10px; flex-wrap:wrap; }
+.cardhead h2 { margin:0; }
+.filters { display:grid; grid-template-columns:repeat(auto-fill,minmax(170px,1fr)); gap:8px; align-items:end; margin-bottom:10px; }
+.pager { display:flex; gap:8px; justify-content:center; align-items:center; margin:12px 0; color:var(--mut); font-size:13px; }
+.crumb { color:var(--mut); font-size:13px; margin-bottom:8px; }
+.crumb a { color:var(--mut); }
+.counts { display:flex; gap:6px; flex-wrap:wrap; }
+.notes { white-space:pre-wrap; color:var(--mut); font-size:13px; margin:10px 0 0; }
+details.card > summary { cursor:pointer; font-weight:650; }
+details.card[open] > summary { margin-bottom:10px; }
+.diff { color:var(--mut); font-size:11.5px; margin-top:3px; }
+
+.stack > label { margin-bottom:12px; }
+.card.form-narrow { max-width:440px; }
+
+/* Tidslinje for en enhet */
+.timeline { list-style:none; margin:0; padding:0; }
+.timeline li { position:relative; padding:0 0 14px 22px; border-left:2px solid var(--line); margin-left:6px; }
+.timeline li:last-child { border-left-color:transparent; padding-bottom:0; }
+.timeline li::before { content:""; position:absolute; left:-7px; top:3px; width:12px; height:12px; border-radius:50%; background:var(--card); border:2px solid var(--line); }
+.timeline li.now::before { background:var(--blue); border-color:var(--blue); }
+.timeline .when { color:var(--mut); font-size:12px; }
+.timeline .what { font-weight:600; }
+
+@media (max-width:640px) {
+  main { padding:18px 12px; }
+  .top { flex-wrap:wrap; }
+  .top .grow { flex-basis:calc(100% - 52px); }
+  .top form.search { order:5; flex-basis:100%; }
+  .adminbar { flex-direction:column; align-items:stretch; }
+  .sku { white-space:normal; }
+}
+@media print {
+  :root { --fg:#16181d; --mut:#6b7280; --line:#e6e8ec; --bg:#fff; --card:#fff; --head:#fafbfc; --blue:#006fff; --chg:#006fff; --chgb:#eef4ff; }
+  body { background:#fff; }
+  main { padding:0; }
+  .noprint, #theme, .flash { display:none !important; }
+  .card, .tile { break-inside:avoid; }
+}
