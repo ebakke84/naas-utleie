@@ -6,6 +6,7 @@ $cfg = require __DIR__ . '/../config.php';
 function cfg(string $k, $default = null) { global $cfg; return $cfg[$k] ?? $default; }
 
 require __DIR__ . '/db.php';
+require __DIR__ . '/i18n.php';
 
 const IDLE_SECONDS = 28800;     // logges ut etter 8 t uten aktivitet
 const LOGIN_MAX_FAILS = 5;      // maks 5 feilede innlogginger per IP …
@@ -33,6 +34,8 @@ if (PHP_SAPI !== 'cli') {
 
 // ---------- Små hjelpere ----------
 function h($s): string { return htmlspecialchars((string)$s, ENT_QUOTES, 'UTF-8'); }
+/** Lenke med escapet tekst, til bruk i oversatte setninger: t('Bruk %s i stedet', a(url('retur'), t('Retur'))) */
+function a(string $href, string $text, string $cls = ''): string { return '<a href="' . h($href) . '"' . ($cls !== '' ? ' class="' . h($cls) . '"' : '') . '>' . h($text) . '</a>'; }
 function redirect(string $url): never { header('Location: ' . $url); exit; }
 function url(string $page, array $args = []): string {
     return 'index.php?' . http_build_query(['p' => $page] + $args);
@@ -44,17 +47,21 @@ function valid_date(string $d): bool {
     $x = DateTimeImmutable::createFromFormat('!Y-m-d', $d);
     return $x !== false && $x->format('Y-m-d') === $d;
 }
+// Datoer og tall etter språk: norsk 03.12.2026 og «1 234 kr», engelsk 3 Dec 2026 og «NOK 1,234»
 function fmt_date(?string $d): string {
     if (!$d) return '';
     $x = DateTimeImmutable::createFromFormat('!Y-m-d', substr($d, 0, 10));
-    return $x ? $x->format('d.m.Y') : $d;
+    return $x ? $x->format(lang() === 'en' ? 'j M Y' : 'd.m.Y') : $d;
 }
 function fmt_dt(?string $d): string {
     if (!$d) return '';
-    try { return (new DateTimeImmutable($d . ' UTC'))->setTimezone(new DateTimeZone(date_default_timezone_get()))->format('d.m.Y H:i'); }
+    try { return (new DateTimeImmutable($d . ' UTC'))->setTimezone(new DateTimeZone(date_default_timezone_get()))->format(lang() === 'en' ? 'j M Y H:i' : 'd.m.Y H:i'); }
     catch (Throwable $e) { return $d; }
 }
-function fmt_price(?float $v): string { return $v === null ? '' : number_format($v, 0, ',', ' ') . ' kr'; }
+function fmt_num(float $v, int $dec = 0): string {
+    return lang() === 'en' ? number_format($v, $dec, '.', ',') : number_format($v, $dec, ',', "\u{00A0}");
+}
+function fmt_price(?float $v): string { return $v === null ? '' : (lang() === 'en' ? 'NOK ' . fmt_num($v) : fmt_num($v) . ' kr'); }
 function num_or_null(string $v): ?float { $v = trim(str_replace([',', ' '], ['.', ''], $v)); return $v === '' ? null : (float)$v; }
 /** Normaliser MAC til aa:bb:cc:dd:ee:ff (tom hvis ugyldig/tom). */
 function norm_mac(string $v): ?string {
@@ -65,7 +72,7 @@ function norm_mac(string $v): ?string {
 }
 function status_tag(string $status): string {
     $cls = ['lager' => '', 'utplassert' => 'new', 'kontroll' => 'chg', 'rma' => 'warn', 'utrangert' => 'gone'][$status] ?? '';
-    return '<span class="tag ' . $cls . '">' . h(DEVICE_STATUS[$status] ?? $status) . '</span>';
+    return '<span class="tag ' . $cls . '">' . h(tv(DEVICE_STATUS, $status)) . '</span>';
 }
 function months_between(string $from, string $to): int {
     $a = new DateTimeImmutable($from); $b = new DateTimeImmutable($to);
@@ -80,7 +87,7 @@ function csrf_token(): string {
 function csrf_field(): string { return '<input type="hidden" name="csrf" value="' . h(csrf_token()) . '">'; }
 function csrf_check(): void {
     if (!hash_equals($_SESSION['csrf'] ?? '', (string)($_POST['csrf'] ?? ''))) {
-        http_response_code(400); exit('Ugyldig skjema (CSRF). Last siden på nytt.');
+        http_response_code(400); exit(t('Ugyldig skjema (CSRF). Last siden på nytt.'));
     }
 }
 function flash(?string $msg = null, string $type = 'ok') {
@@ -115,14 +122,14 @@ function attempt_login(string $email, string $pw): bool {
 function current_user(): ?array {
     static $u = false;
     if ($u === false) {
-        $u = empty($_SESSION['uid']) ? null : q1('SELECT id, name, email, role FROM users WHERE id = ? AND active = 1', [$_SESSION['uid']]);
+        $u = empty($_SESSION['uid']) ? null : q1('SELECT id, name, email, role, lang FROM users WHERE id = ? AND active = 1', [$_SESSION['uid']]);
     }
     return $u;
 }
 function role_rank(string $r): int { return ['les' => 1, 'tekniker' => 2, 'admin' => 3][$r] ?? 0; }
 function can(string $role): bool { $u = current_user(); return $u !== null && role_rank($u['role']) >= role_rank($role); }
 function require_role(string $role): void {
-    if (!can($role)) { http_response_code(403); page_head('Ingen tilgang'); echo '<div class="card"><p>Du har ikke tilgang til denne siden.</p></div>'; page_foot(); exit; }
+    if (!can($role)) { http_response_code(403); page_head(t('Ingen tilgang')); echo '<div class="card"><p>' . h(t('Du har ikke tilgang til denne siden.')) . '</p></div>'; page_foot(); exit; }
 }
 
 // ---------- Revisjonslogg ----------
@@ -156,7 +163,7 @@ function page_head(string $title, string $active = '', string $sub = ''): void {
     $site = setting('site_title', 'NaaS Utleie');
     $u = current_user(); ?>
 <!DOCTYPE html>
-<html lang="no">
+<html lang="<?= lang() ?>">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -172,16 +179,16 @@ function page_head(string $title, string $active = '', string $sub = ''): void {
 <?php if ($u): ?>
   <form class="search noprint" method="get" action="index.php" role="search">
     <input type="hidden" name="p" value="sok">
-    <input type="search" name="q" value="<?= h($active === 'sok' ? get('q') : '') ?>" placeholder="Søk kunde, site, serienr, MAC …" aria-label="Søk">
+    <input type="search" name="q" value="<?= h($active === 'sok' ? get('q') : '') ?>" placeholder="<?= h(t('Søk kunde, site, serienr, MAC …')) ?>" aria-label="<?= h(t('Søk')) ?>">
   </form>
   <nav class="seg noprint">
 <?php foreach (NAV as $k => $label): if ($k === 'admin' && !can('admin')) continue; ?>
-    <a href="<?= h(url($k)) ?>" class="<?= $active === $k ? 'on' : '' ?>"><?= h($label) ?></a>
+    <a href="<?= h(url($k)) ?>" class="<?= $active === $k ? 'on' : '' ?>"><?= h(t($label)) ?></a>
 <?php endforeach; ?>
   </nav>
-  <a class="btn icon noprint" href="<?= h(url('profil')) ?>" title="<?= h($u['name'] . ' (' . (ROLES[$u['role']] ?? $u['role']) . ')') ?>"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg></a>
+  <a class="btn icon noprint" href="<?= h(url('profil')) ?>" title="<?= h($u['name'] . ' (' . tv(ROLES, $u['role']) . ')') ?>"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg></a>
 <?php endif; ?>
-  <button type="button" id="theme" class="icon noprint" title="Bytt lys/mørk"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor"/></svg></button>
+  <button type="button" id="theme" class="icon noprint" title="<?= h(t('Bytt lys/mørk')) ?>"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor"/></svg></button>
 </div>
 <?php foreach (flash() as [$t, $m]): ?><div class="flash <?= h($t) ?>"><?= h($m) ?></div><?php endforeach;
 }

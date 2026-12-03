@@ -202,6 +202,10 @@ details.card[open] > summary { margin-bottom:10px; }
 .fill.w95 { width:95%; }
 .fill.w100 { width:100%; }
 
+.langpick { display:flex; gap:12px; justify-content:center; margin:14px 0 0; }
+.langpick a { color:var(--mut); }
+.langpick a.on { color:var(--fg); font-weight:600; }
+
 @media (max-width:640px) {
   main { padding:18px 12px; }
   .top { flex-wrap:wrap; }

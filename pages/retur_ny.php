@@ -15,15 +15,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($id) $ids[] = (int)$id; else $missing[] = $sn;
     }
     $ids = array_values(array_unique($ids));
-    if ($missing) $errs[] = 'Fant ikke serienummer: ' . implode(', ', $missing);
+    if ($missing) $errs[] = t('Fant ikke serienummer: %s', implode(', ', $missing));
 }
-if (count($ids) > 500) { flash('Maks 500 enheter om gangen.', 'err'); redirect(url('retur')); }
+if (count($ids) > 500) { flash(t('Maks 500 enheter om gangen.'), 'err'); redirect(url('retur')); }
 $devices = $ids ? q(DEVICE_LIST_SQL . ' WHERE d.id IN (' . implode(',', $ids) . ') ORDER BY t.sort, m.name, d.serial') : [];
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && !$errs) {
-    if (!$devices) $errs[] = 'Velg eller skann minst én enhet.';
-    elseif (!valid_date($f['date'])) $errs[] = 'Ugyldig dato.';
-    elseif ($f['date'] > today()) $errs[] = 'Returdatoen kan ikke være fram i tid.';
+    if (!$devices) $errs[] = t('Velg eller skann minst én enhet.');
+    elseif (!valid_date($f['date'])) $errs[] = t('Ugyldig dato.');
+    elseif ($f['date'] > today()) $errs[] = t('Returdatoen kan ikke være fram i tid.');
     if (!$errs) {
         $db = db();
         $db->beginTransaction();
@@ -36,33 +36,33 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && !$errs) {
         else {
             $db->commit();
             $n = count($made);
-            flash($n === 1 ? 'Retursak #' . $made[0] . ' er opprettet for ' . $devices[0]['serial'] . '.' : $n . ' retursaker er opprettet.');
+            flash($n === 1 ? t('Retursak #%1$d er opprettet for %2$s.', $made[0], $devices[0]['serial']) : t('%d retursaker er opprettet.', $n));
             redirect($n === 1 ? url('retur_sak', ['id' => $made[0]]) : url('retur'));
         }
     }
 }
 $back = $from ? url('site', ['id' => $from]) : (count($ids) === 1 ? url('enhet', ['id' => $ids[0]]) : url('retur'));
 
-page_head('Ny retur', 'retur');
+page_head(t('Ny retur'), 'retur');
 ?>
-<div class="crumb"><a href="<?= h(url('retur')) ?>">Retur</a> / Ny retur</div>
+<div class="crumb"><a href="<?= h(url('retur')) ?>"><?= t('Retur') ?></a> / <?= t('Ny retur') ?></div>
 <form class="card" method="post" action="<?= h(url('retur_ny')) ?>">
-  <h2><?= count($devices) === 1 ? 'Retur av ' . h($devices[0]['serial']) : ($devices ? 'Retur av ' . count($devices) . ' enheter' : 'Ny retur') ?></h2>
-  <p class="muted small">Enheten tas ut av drift og får en retursak. Står den hos en kunde, avsluttes plasseringen på siten. Saken følges opp under <a href="<?= h(url('retur')) ?>">Retur</a> til den er kontrollert, sendt til leverandør eller kassert.</p>
+  <h2><?= h(count($devices) === 1 ? t('Retur av %s', $devices[0]['serial']) : ($devices ? t('Retur av %d enheter', count($devices)) : t('Ny retur'))) ?></h2>
+  <p class="muted small"><?= t('Enheten tas ut av drift og får en retursak. Står den hos en kunde, avsluttes plasseringen på siten. Saken følges opp under %s til den er kontrollert, sendt til leverandør eller kassert.', a(url('retur'), t('Retur'))) ?></p>
   <?= csrf_field() ?>
   <?php foreach ($ids as $i): ?><input type="hidden" name="devices[]" value="<?= $i ?>"><?php endforeach; ?>
   <?php if ($from): ?><input type="hidden" name="fra" value="<?= $from ?>"><?php endif; ?>
   <?php if ($errs): ?><div class="flash err"><?= implode('<br>', array_map('h', $errs)) ?></div><?php endif; ?>
   <div class="grid">
-    <label>Dato mottatt <input type="date" name="date" value="<?= h($f['date']) ?>" max="<?= h(today()) ?>" required></label>
+    <label><?= t('Dato mottatt') ?> <input type="date" name="date" value="<?= h($f['date']) ?>" max="<?= h(today()) ?>" required></label>
     <?php return_fields($f); ?>
-    <label class="wide">Skann eller lim inn serienumre<?= $devices ? ' (i tillegg til listen under)' : '' ?>
-      <textarea class="scanbox" name="scan" rows="<?= $devices ? 2 : 5 ?>" placeholder="Ett serienummer per linje" spellcheck="false"><?= h($scan) ?></textarea></label>
+    <label class="wide"><?= t('Skann eller lim inn serienumre') ?><?= $devices ? ' ' . h(t('(i tillegg til listen under)')) : '' ?>
+      <textarea class="scanbox" name="scan" rows="<?= $devices ? 2 : 5 ?>" placeholder="<?= h(t('Ett serienummer per linje')) ?>" spellcheck="false"><?= h($scan) ?></textarea></label>
   </div>
-  <div class="form-actions"><button class="primary" type="submit">Opprett retur</button><a class="btn" href="<?= h($back) ?>">Avbryt</a></div>
+  <div class="form-actions"><button class="primary" type="submit"><?= t('Opprett retur') ?></button><a class="btn" href="<?= h($back) ?>"><?= t('Avbryt') ?></a></div>
 </form>
 <?php if ($devices): ?>
-<h2>Enheter i returen</h2>
+<h2><?= t('Enheter i returen') ?></h2>
 <div class="card"><?php device_table($devices, ['kunde', 'status']); ?></div>
 <?php endif; ?>
 <?php page_foot();

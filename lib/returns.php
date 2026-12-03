@@ -7,6 +7,9 @@
 // Alle overganger går via device_place(), så plasseringshistorikken alltid er komplett.
 declare(strict_types=1);
 
+/** Merke i historikken for en retursak, f.eks. «Retur #12» / «Return #12». */
+function return_tag(int $id): string { return t('Retur #%d', $id); }
+
 function return_get(int $id): ?array {
     return q1('SELECT r.*, d.serial, d.mac, d.status AS device_status, m.name AS model, m.vendor AS model_vendor, t.name AS type,
             c.number AS cust_number, c.name AS customer, s.name AS site,
@@ -47,12 +50,12 @@ function return_open(int $deviceId, string $date, string $to, array $f): array {
     $id = null;
     $err = in_tx(function () use ($deviceId, $date, $to, $f, &$id) {
         $d = device_get($deviceId);
-        if (!$d) return 'Fant ikke enheten.';
-        if (!in_array($d['status'], ['utplassert', 'lager'], true)) return $d['serial'] . ' er allerede tatt ut av drift (' . DEVICE_STATUS[$d['status']] . ').';
-        if (!isset(RETURN_REASONS[$f['reason'] ?? ''])) return 'Velg årsak.';
-        if (!isset(RETURN_CONDITIONS[$f['condition'] ?? 'ukjent'])) return 'Ugyldig tilstand.';
-        if (!in_array($to, ['kontroll', 'lager', 'rma', 'utrangert'], true)) return 'Velg hvor enheten skal.';
-        if ($to === 'lager' && $d['status'] === 'lager') return $d['serial'] . ' er allerede på lager.';
+        if (!$d) return t('Fant ikke enheten.');
+        if (!in_array($d['status'], ['utplassert', 'lager'], true)) return t('%1$s er allerede tatt ut av drift (%2$s).', $d['serial'], tv(DEVICE_STATUS, $d['status']));
+        if (!isset(RETURN_REASONS[$f['reason'] ?? ''])) return t('Velg årsak.');
+        if (!isset(RETURN_CONDITIONS[$f['condition'] ?? 'ukjent'])) return t('Ugyldig tilstand.');
+        if (!in_array($to, ['kontroll', 'lager', 'rma', 'utrangert'], true)) return t('Velg hvor enheten skal.');
+        if ($to === 'lager' && $d['status'] === 'lager') return t('%s er allerede på lager.', $d['serial']);
         $stage = ['kontroll' => 'kontroll', 'rma' => 'leverandor', 'lager' => 'lukket', 'utrangert' => 'lukket'][$to];
         $outcome = ['lager' => 'lager', 'utrangert' => 'kassert'][$to] ?? null;
         $u = current_user();
@@ -63,7 +66,7 @@ function return_open(int $deviceId, string $date, string $to, array $f): array {
             $f['replaced_by'] ?? null, trim($f['notes'] ?? ''), $u['id'] ?? null,
         ]);
         $id = (int)db()->lastInsertId();
-        $comment = 'Retur #' . $id . ': ' . RETURN_REASONS[$f['reason']] . (trim($f['notes'] ?? '') !== '' ? ' – ' . trim($f['notes']) : '');
+        $comment = return_tag($id) . ': ' . t(RETURN_REASONS[$f['reason']]) . (trim($f['notes'] ?? '') !== '' ? ' – ' . trim($f['notes']) : '');
         $e = device_place($deviceId, $to, null, $date, $comment);
         if ($e) return $d['serial'] . ': ' . $e;
         audit('opprett', 'retur', $id, 'Retur #' . $id . ' ' . $d['serial'] . ($d['customer'] ? ' fra ' . $d['cust_number'] . ' ' . $d['customer'] : ' fra lager')
@@ -82,13 +85,13 @@ function return_open(int $deviceId, string $date, string $to, array $f): array {
 function return_step(int $id, string $action, string $date, array $f = []): ?string {
     return in_tx(function () use ($id, $action, $date, $f) {
         $r = return_get($id);
-        if (!$r) return 'Fant ikke retursaken.';
-        if ($r['stage'] === 'lukket') return 'Saken er allerede lukket.';
-        if (!valid_date($date)) return 'Ugyldig dato.';
+        if (!$r) return t('Fant ikke retursaken.');
+        if ($r['stage'] === 'lukket') return t('Saken er allerede lukket.');
+        if (!valid_date($date)) return t('Ugyldig dato.');
         $allowed = ['kontroll' => ['info', 'ok', 'send', 'kasser'], 'leverandor' => ['info', 'reparert', 'erstattet', 'kreditert', 'kasser']][$r['stage']];
-        if (!in_array($action, $allowed, true)) return 'Handlingen passer ikke for saken nå.';
+        if (!in_array($action, $allowed, true)) return t('Handlingen passer ikke for saken nå.');
         $note = trim($f['notes'] ?? '');
-        $tag = 'Retur #' . $id;
+        $tag = return_tag($id);
         $set = []; $args = []; $place = null; $summary = '';
 
         if (isset($f['condition']) && isset(RETURN_CONDITIONS[$f['condition']])) { $set[] = 'condition = ?'; $args[] = $f['condition']; }
@@ -99,38 +102,38 @@ function return_step(int $id, string $action, string $date, array $f = []): ?str
                 $summary = 'oppdatert';
                 break;
             case 'ok':
-                $place = ['lager', $tag . ': kontrollert OK'];
+                $place = ['lager', $tag . ': ' . t('kontrollert OK')];
                 $set[] = "stage = 'lukket', outcome = 'lager', closed_date = ?"; $args[] = $date;
                 $summary = 'kontrollert OK, tilbake på lager';
                 break;
             case 'send':
                 $set[] = "stage = 'leverandor', sent_date = ?, rma_number = ?, vendor = ?";
                 array_push($args, $date, trim($f['rma_number'] ?? ''), trim($f['vendor'] ?? ''));
-                $place = ['rma', $tag . ': sendt til leverandør' . (trim($f['rma_number'] ?? '') !== '' ? ', RMA ' . trim($f['rma_number']) : '')];
+                $place = ['rma', $tag . ': ' . t('sendt til leverandør') . (trim($f['rma_number'] ?? '') !== '' ? ', RMA ' . trim($f['rma_number']) : '')];
                 $summary = 'sendt til leverandør';
                 break;
             case 'kasser':
-                $place = ['utrangert', $tag . ': kassert'];
+                $place = ['utrangert', $tag . ': ' . t('kassert')];
                 $set[] = "stage = 'lukket', outcome = 'kassert', closed_date = ?"; $args[] = $date;
                 $summary = 'kassert';
                 break;
             case 'reparert':
-                $place = ['lager', $tag . ': reparert av leverandør'];
+                $place = ['lager', $tag . ': ' . t('reparert av leverandør')];
                 $set[] = "stage = 'lukket', outcome = 'reparert', closed_date = ?"; $args[] = $date;
                 $summary = 'reparert, tilbake på lager';
                 break;
             case 'kreditert':
-                $place = ['utrangert', $tag . ': kreditert av leverandør'];
+                $place = ['utrangert', $tag . ': ' . t('kreditert av leverandør')];
                 $set[] = "stage = 'lukket', outcome = 'kreditert', closed_date = ?"; $args[] = $date;
                 $summary = 'kreditert av leverandør';
                 break;
             case 'erstattet':
                 $d = q1('SELECT model_id FROM devices WHERE id = ?', [$r['device_id']]);
-                $row = ['model_id' => (int)($f['new_model_id'] ?? 0) ?: $d['model_id'], 'serial' => $f['new_serial'] ?? '', 'mac' => $f['new_mac'] ?? '',
-                    'asset_tag' => '', 'purchased_on' => '', 'warranty_until' => trim($f['new_warranty'] ?? ''), 'notes' => 'Erstatning fra leverandør for ' . $r['serial'] . ' (' . $tag . ')'];
+                $row = ['model_id' => (int)($f['new_model_id'] ?? 0) ?: $d['model_id'], 'serial' => strtoupper(trim($f['new_serial'] ?? '')), 'mac' => $f['new_mac'] ?? '',
+                    'asset_tag' => '', 'purchased_on' => '', 'warranty_until' => trim($f['new_warranty'] ?? ''), 'notes' => t('Erstatning fra leverandør for %1$s (%2$s)', $r['serial'], $tag)];
                 [$newId, $e] = device_create($row, $date);
                 if ($e) return $e;
-                $place = ['utrangert', $tag . ': erstattet av leverandør med ' . $row['serial']];
+                $place = ['utrangert', $tag . ': ' . t('erstattet av leverandør med %s', $row['serial'])];
                 $set[] = "stage = 'lukket', outcome = 'erstattet', closed_date = ?, vendor_replacement = ?"; array_push($args, $date, $newId);
                 $summary = 'erstattet av leverandør med ' . $row['serial'] . ' (lagt på lager)';
                 break;
@@ -154,15 +157,15 @@ function return_step(int $id, string $action, string $date, array $f = []): ?str
 function device_swap(int $oldId, int $newId, string $date, string $to, array $f): ?string {
     return in_tx(function () use ($oldId, $newId, $date, $to, $f) {
         $old = device_get($oldId); $new = device_get($newId);
-        if (!$old || !$new) return 'Fant ikke enheten.';
-        if ($old['status'] !== 'utplassert') return $old['serial'] . ' er ikke utplassert.';
-        if ($new['status'] !== 'lager') return $new['serial'] . ' er ikke på lager (' . DEVICE_STATUS[$new['status']] . ').';
-        if ($oldId === $newId) return 'Velg en annen enhet.';
-        if (!valid_date($date)) return 'Ugyldig dato.';
+        if (!$old || !$new) return t('Fant ikke enheten.');
+        if ($old['status'] !== 'utplassert') return t('%s er ikke utplassert.', $old['serial']);
+        if ($new['status'] !== 'lager') return t('%1$s er ikke på lager (%2$s).', $new['serial'], tv(DEVICE_STATUS, $new['status']));
+        if ($oldId === $newId) return t('Velg en annen enhet.');
+        if (!valid_date($date)) return t('Ugyldig dato.');
         $site = (int)$old['site_id'];
         [$rid, $e] = return_open($oldId, $date, $to, $f + ['replaced_by' => $newId]);
         if ($e) return $e;
-        $e = device_place($newId, 'utplassert', $site, $date, 'Erstatter ' . $old['serial'] . ' (retur #' . $rid . ')');
+        $e = device_place($newId, 'utplassert', $site, $date, t('Erstatter %1$s (%2$s)', $old['serial'], return_tag((int)$rid)));
         if ($e) return $new['serial'] . ': ' . $e;
         audit('bytte', 'enhet', $oldId, 'Byttet ' . $old['serial'] . ' med ' . $new['serial'] . ' på ' . $old['cust_number'] . ' ' . $old['customer'] . ' / ' . $old['site']);
         return null;
@@ -180,14 +183,14 @@ function device_swaps(int $id): array {
 
 /** Felles skjemafelter for årsak/tilstand/notat. */
 function return_fields(array $f, bool $withTarget = true, string $defaultTarget = 'kontroll'): void { ?>
-    <label>Årsak <?= select('reason', RETURN_REASONS, $f['reason'] ?? '', 'Velg årsak', 'required') ?></label>
-    <label>Tilstand <?= select('condition', RETURN_CONDITIONS, $f['condition'] ?? 'ukjent') ?></label>
+    <label><?= t('Årsak') ?> <?= select('reason', tl(RETURN_REASONS), $f['reason'] ?? '', t('Velg årsak'), 'required') ?></label>
+    <label><?= t('Tilstand') ?> <?= select('condition', tl(RETURN_CONDITIONS), $f['condition'] ?? 'ukjent') ?></label>
 <?php if ($withTarget): ?>
-    <label>Hvor går enheten? <?= select('to', ['kontroll' => 'Til kontroll (standard)', 'lager' => 'Rett på lager (OK)', 'rma' => 'Rett til leverandør (RMA)', 'utrangert' => 'Kasseres'], $f['to'] ?? $defaultTarget, '', 'id="retto"') ?></label>
-    <label class="rmafield">RMA-nummer <input name="rma_number" value="<?= h($f['rma_number'] ?? '') ?>" maxlength="100"></label>
-    <label class="rmafield">Leverandør <input name="vendor" value="<?= h($f['vendor'] ?? '') ?>" maxlength="100" placeholder="Ubiquiti, Fortinet, distributør …"></label>
+    <label><?= t('Hvor går enheten?') ?> <?= select('to', tl(['kontroll' => 'Til kontroll (standard)', 'lager' => 'Rett på lager (OK)', 'rma' => 'Rett til leverandør (RMA)', 'utrangert' => 'Kasseres']), $f['to'] ?? $defaultTarget, '', 'id="retto"') ?></label>
+    <label class="rmafield"><?= t('RMA-nummer') ?> <input name="rma_number" value="<?= h($f['rma_number'] ?? '') ?>" maxlength="100"></label>
+    <label class="rmafield"><?= t('Leverandør') ?> <input name="vendor" value="<?= h($f['vendor'] ?? '') ?>" maxlength="100" placeholder="<?= h(t('Ubiquiti, Fortinet, distributør …')) ?>"></label>
 <?php endif; ?>
-    <label class="wide">Beskrivelse (feil, hva kunden meldte, mangler …) <input name="notes" value="<?= h($f['notes'] ?? '') ?>" maxlength="1000"></label>
+    <label class="wide"><?= t('Beskrivelse (feil, hva kunden meldte, mangler …)') ?> <input name="notes" value="<?= h($f['notes'] ?? '') ?>" maxlength="1000"></label>
 <?php }
 
 /** Retursaker med filtre: stage (apne|kontroll|leverandor|lukket|alle), kunde, reason, outcome, q (serienr/RMA/kunde). */
@@ -213,10 +216,10 @@ function return_list(array $f, int $limit = 1000): array {
 }
 
 function return_stage_tag(array $r): string {
-    if ($r['stage'] === 'kontroll') return '<span class="tag chg">Til kontroll</span>';
-    if ($r['stage'] === 'leverandor') return '<span class="tag warn">Hos leverandør</span>';
+    if ($r['stage'] === 'kontroll') return '<span class="tag chg">' . h(t('Til kontroll')) . '</span>';
+    if ($r['stage'] === 'leverandor') return '<span class="tag warn">' . h(t('Hos leverandør')) . '</span>';
     $cls = ['lager' => 'new', 'reparert' => 'new', 'erstattet' => '', 'kreditert' => '', 'kassert' => 'gone'][$r['outcome']] ?? '';
-    return '<span class="tag ' . $cls . '">' . h(RETURN_OUTCOMES[$r['outcome']] ?? 'Lukket') . '</span>';
+    return '<span class="tag ' . $cls . '">' . h(isset(RETURN_OUTCOMES[$r['outcome']]) ? t(RETURN_OUTCOMES[$r['outcome']]) : t('Lukket')) . '</span>';
 }
 
 /** Les skjemafelter for retur fra POST. */

@@ -24,9 +24,9 @@ const DEVICE_LIST_SQL = 'SELECT d.id, d.serial, d.mac, d.asset_tag, d.status, d.
  * Returnerer feilmelding eller null.
  */
 function device_place(int $deviceId, string $status, ?int $siteId, string $date, string $comment = ''): ?string {
-    if (!isset(DEVICE_STATUS[$status])) return 'Ugyldig status.';
-    if (!valid_date($date)) return 'Ugyldig dato.';
-    if ($status === 'utplassert' && !$siteId) return 'Velg site.';
+    if (!isset(DEVICE_STATUS[$status])) return t('Ugyldig status.');
+    if (!valid_date($date)) return t('Ugyldig dato.');
+    if ($status === 'utplassert' && !$siteId) return t('Velg site.');
     if ($status !== 'utplassert') $siteId = null;
 
     $db = db();
@@ -34,16 +34,16 @@ function device_place(int $deviceId, string $status, ?int $siteId, string $date,
     if ($own) $db->beginTransaction();
     try {
         $d = device_get($deviceId);
-        if (!$d) throw new RuntimeException('Fant ikke enheten.');
+        if (!$d) throw new RuntimeException(t('Fant ikke enheten.'));
         if ($siteId) {
             $s = q1('SELECT s.id, s.active, c.status FROM sites s JOIN customers c ON c.id = s.customer_id WHERE s.id = ?', [$siteId]);
-            if (!$s) throw new RuntimeException('Fant ikke siten.');
-            if (!$s['active'] || $s['status'] !== 'aktiv') throw new RuntimeException('Siten eller kunden er avsluttet.');
+            if (!$s) throw new RuntimeException(t('Fant ikke siten.'));
+            if (!$s['active'] || $s['status'] !== 'aktiv') throw new RuntimeException(t('Siten eller kunden er avsluttet.'));
         }
-        if ($d['status'] === $status && (int)$d['site_id'] === (int)$siteId) throw new RuntimeException('Enheten står allerede der.');
+        if ($d['status'] === $status && (int)$d['site_id'] === (int)$siteId) throw new RuntimeException(t('Enheten står allerede der.'));
         $open = q1('SELECT id, from_date FROM placements WHERE device_id = ? AND to_date IS NULL', [$deviceId]);
         if ($open && $date < $open['from_date']) {
-            throw new RuntimeException('Datoen kan ikke være før forrige plassering startet (' . fmt_date($open['from_date']) . ').');
+            throw new RuntimeException(t('Datoen kan ikke være før forrige plassering startet (%s).', fmt_date($open['from_date'])));
         }
         if ($open) exec_sql('UPDATE placements SET to_date = ? WHERE id = ?', [$date, $open['id']]);
         $u = current_user();
@@ -69,7 +69,7 @@ function device_place(int $deviceId, string $status, ?int $siteId, string $date,
 function device_create(array $f, string $date): array {
     $err = device_validate($f);
     if ($err) return [null, $err];
-    if (!valid_date($date)) return [null, 'Ugyldig dato.'];
+    if (!valid_date($date)) return [null, t('Ugyldig dato.')];
     $db = db();
     $own = !$db->inTransaction();
     if ($own) $db->beginTransaction();
@@ -85,7 +85,7 @@ function device_create(array $f, string $date): array {
         return [$id, null];
     } catch (Throwable $e) {
         if ($own) $db->rollBack();
-        if ($e instanceof PDOException && str_contains($e->getMessage(), 'UNIQUE')) return [null, 'Serienummeret ' . $f['serial'] . ' finnes allerede.'];
+        if ($e instanceof PDOException && str_contains($e->getMessage(), 'UNIQUE')) return [null, t('Serienummeret %s finnes allerede.', $f['serial'])];
         throw $e;
     }
 }
@@ -93,16 +93,16 @@ function device_create(array $f, string $date): array {
 /** Valider og normaliser felter for en enhet. Endrer $f. */
 function device_validate(array &$f): ?string {
     $f['serial'] = strtoupper(trim($f['serial'] ?? ''));
-    if ($f['serial'] === '') return 'Serienummer mangler.';
-    if (!preg_match('/^[A-Z0-9._\/-]{3,64}$/', $f['serial'])) return 'Serienummeret kan bare ha bokstaver, tall og . _ / -';
+    if ($f['serial'] === '') return t('Serienummer mangler.');
+    if (!preg_match('/^[A-Z0-9._\/-]{3,64}$/', $f['serial'])) return t('Serienummeret kan bare ha bokstaver, tall og . _ / -');
     $mac = norm_mac($f['mac'] ?? '');
-    if ($mac === null) return 'MAC-adressen må ha 12 heksadesimale tegn.';
+    if ($mac === null) return t('MAC-adressen må ha 12 heksadesimale tegn.');
     $f['mac'] = $mac;
-    if (!q1('SELECT id FROM models WHERE id = ?', [(int)($f['model_id'] ?? 0)])) return 'Velg modell.';
+    if (!q1('SELECT id FROM models WHERE id = ?', [(int)($f['model_id'] ?? 0)])) return t('Velg modell.');
     $f['model_id'] = (int)$f['model_id'];
     foreach (['purchased_on', 'warranty_until'] as $k) {
         $f[$k] = trim($f[$k] ?? '');
-        if ($f[$k] !== '' && !valid_date($f[$k])) return 'Ugyldig dato.';
+        if ($f[$k] !== '' && !valid_date($f[$k])) return t('Ugyldig dato.');
     }
     $f['asset_tag'] = trim($f['asset_tag'] ?? '');
     $f['notes'] = trim($f['notes'] ?? '');
@@ -121,7 +121,7 @@ function model_options(bool $activeOnly = true): array {
     $o = [];
     foreach (q('SELECT m.id, m.vendor, m.name, t.name AS type FROM models m JOIN device_types t ON t.id = m.type_id'
         . ($activeOnly ? ' WHERE m.active = 1' : '') . ' ORDER BY t.sort, t.name, m.vendor, m.name') as $m) {
-        $o[$m['id']] = $m['type'] . ' – ' . trim($m['vendor'] . ' ' . $m['name']);
+        $o[$m['id']] = t($m['type']) . ' – ' . trim($m['vendor'] . ' ' . $m['name']);
     }
     return $o;
 }
@@ -144,23 +144,24 @@ function count_by_type(string $where, array $args): array {
 }
 
 /** Tabell over enheter. $cols: hvilke ekstra kolonner (kunde, site, status, pris, velg). */
-function device_table(array $rows, array $cols = ['kunde', 'status'], string $empty = 'Ingen enheter.'): void {
+function device_table(array $rows, array $cols = ['kunde', 'status'], string $empty = ''): void {
+    if ($empty === '') $empty = t('Ingen enheter.');
     if (!$rows) { echo '<p class="empty">' . h($empty) . '</p>'; return; }
     $sel = in_array('velg', $cols, true); ?>
 <div class="scroll"><table class="list">
 <thead><tr>
-<?php if ($sel): ?><th class="chk"><input type="checkbox" data-checkall aria-label="Velg alle"></th><?php endif; ?>
-<th>Type</th><th>Modell</th><th>Serienummer</th><th>MAC</th>
-<?php if (in_array('kunde', $cols, true)): ?><th>Kunde / site</th><?php endif; ?>
-<?php if (in_array('site', $cols, true)): ?><th>Site</th><?php endif; ?>
-<?php if (in_array('status', $cols, true)): ?><th>Status</th><?php endif; ?>
-<th>Siden</th>
-<?php if (in_array('pris', $cols, true)): ?><th class="r">Pris/mnd</th><?php endif; ?>
+<?php if ($sel): ?><th class="chk"><input type="checkbox" data-checkall aria-label="<?= h(t('Velg alle')) ?>"></th><?php endif; ?>
+<th><?= t('Type') ?></th><th><?= t('Modell') ?></th><th><?= t('Serienummer') ?></th><th>MAC</th>
+<?php if (in_array('kunde', $cols, true)): ?><th><?= t('Kunde / site') ?></th><?php endif; ?>
+<?php if (in_array('site', $cols, true)): ?><th><?= t('Site') ?></th><?php endif; ?>
+<?php if (in_array('status', $cols, true)): ?><th><?= t('Status') ?></th><?php endif; ?>
+<th><?= t('Siden') ?></th>
+<?php if (in_array('pris', $cols, true)): ?><th class="r"><?= t('Pris/mnd') ?></th><?php endif; ?>
 </tr></thead><tbody>
 <?php foreach ($rows as $d): ?>
 <tr>
-<?php if ($sel): ?><td class="chk"><input type="checkbox" name="devices[]" value="<?= (int)$d['id'] ?>" aria-label="Velg <?= h($d['serial']) ?>"></td><?php endif; ?>
-<td><?= h($d['type']) ?></td>
+<?php if ($sel): ?><td class="chk"><input type="checkbox" name="devices[]" value="<?= (int)$d['id'] ?>" aria-label="<?= h(t('Velg %s', $d['serial'])) ?>"></td><?php endif; ?>
+<td><?= h(t($d['type'])) ?></td>
 <td><?= h(trim($d['vendor'] . ' ' . $d['model'])) ?></td>
 <td class="mono"><a href="<?= h(url('enhet', ['id' => $d['id']])) ?>"><?= h($d['serial']) ?></a></td>
 <td class="mono muted"><?= h($d['mac']) ?></td>
@@ -225,4 +226,4 @@ function device_ages(string $basis, int $typeId = 0, int $custId = 0): array {
     return $rows;
 }
 
-function fmt_years(float $y): string { return number_format($y, 1, ',', '') . ' år'; }
+function fmt_years(float $y): string { return t('%s år', fmt_num($y, 1)); }

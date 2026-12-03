@@ -20,9 +20,9 @@ customers 1 ─── n sites 1 ─── n placements n ─── 1 devices n �
 | `devices` | `model_id`, `serial` (unik), `mac`, `asset_tag`, `status`, `site_id`, `since`, `purchased_on`, `warranty_until`, `notes` | `status`/`site_id`/`since` er en kopi av den åpne plasseringen, for raske oppslag |
 | `placements` | `device_id`, `status`, `site_id`, `from_date`, `to_date`, `user_id`, `comment` | Historikken. Maks én åpen rad per enhet (unik indeks) |
 | `returns` | `device_id`, `customer_id`, `site_id`, `opened_date`, `reason`, `condition`, `stage` (kontroll/leverandor/lukket), `rma_number`, `vendor`, `sent_date`, `closed_date`, `outcome`, `replaced_by`, `vendor_replacement`, `notes` | Retursak. Maks én åpen sak per enhet. `replaced_by` er enheten som ble satt inn hos kunden ved bytte, `vendor_replacement` er enheten leverandøren sendte. Databasen håndhever at lukket sak har utfall og åpen sak ikke har det |
-| `users` | `name`, `email` (unik), `role` (admin/tekniker/les), `pw_hash`, `active`, `last_login` | |
+| `users` | `name`, `email` (unik), `role` (admin/tekniker/les), `pw_hash`, `active`, `last_login`, `lang` | `lang` er brukerens språk (`nb`/`en`), tom = standardspråket fra `settings` |
 | `audit` | `ts`, `user_id`, `user_name`, `action`, `entity`, `entity_id`, `summary`, `details` | Revisjonslogg. `details` er JSON med felt som endret seg (før → etter) |
-| `settings` | `k`, `v` | Tittel og første kundenummer |
+| `settings` | `k`, `v` | Tittel, første kundenummer og standardspråk (`default_lang`) |
 | `login_attempts` | `ip`, `ts` | Sperre etter 5 feil per IP per 15 min |
 
 ## Status for en enhet
@@ -67,6 +67,8 @@ Antall lagres ikke som et tall. Det telles fra enhetene, så det kan aldri komme
 ## Migreringer
 
 Migrering 2 la til status `kontroll` (tabellene `devices` og `placements` bygges om, fordi SQLite ikke kan endre en CHECK) og tabellen `returns`. Fremmednøkler slås av under migreringen og sjekkes med `foreign_key_check` før commit.
+
+Migrering 3 la til `users.lang` for språkvalg per bruker.
 
 
 `PRAGMA user_version` holder styr på hvilke migreringer som er kjørt. Nye endringer legges til som et nytt nummer nederst i `migrations()` i `lib/db.php`, og kjøres automatisk ved første forespørsel etter oppdatering.

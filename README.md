@@ -10,6 +10,7 @@ Internt verktøy for MSP-en som holder oversikt over utleid NaaS-utstyr: brannmu
 - Ett søkefelt for kundenummer, kundenavn, site, adresse, serienummer, MAC og modell.
 - Lagerstatus per modell, eksport til CSV (åpnes i Excel) og import fra CSV ved oppstart.
 - Innlogging med tre roller og revisjonslogg over alle endringer.
+- Norsk og engelsk. Hver bruker velger språk selv; norsk er standard. Datoer, tall og priser følger språket.
 - Samme design som [UniFi Spec](https://github.com/ebakke84/Unifi-spec), med lys og mørk modus. Fungerer på mobil.
 
 Teknisk er det laget på samme måte som UniFi Spec: ren PHP med SQLite, ingen Composer, npm eller rammeverk, og ett installasjonsskript for nginx og PHP-FPM.
@@ -29,6 +30,8 @@ Teknisk er det laget på samme måte som UniFi Spec: ren PHP med SQLite, ingen C
 | `lib/db.php` | Databaseskjema og migreringer |
 | `lib/devices.php` | Utplassering, flytting, historikk og levetid for utstyr |
 | `lib/returns.php` | Retursaker, RMA og bytte |
+| `lib/i18n.php`, `lang/en.php` | Språk: oppslag av tekster og engelsk oversettelse |
+| `bin/i18n-check.php` | Viser tekster som mangler oversettelse |
 | `config.php` | Stien til databasen (standard: `/var/lib/naasutleie/naasutleie.sqlite`) |
 | `app.js`, `theme.js`, `style.css` | Frontend |
 | `bin/user.php` | Oppretter bruker eller setter nytt passord fra kommandolinjen |
@@ -88,6 +91,22 @@ Enheter i retur kan ikke utplasseres eller flyttes før saken er avsluttet. Enhe
 - **Alder fra innkjøp:** fra innkjøpsdato, eller registreringsdato om den mangler.
 
 Filtrer på type og kunde, kryss av og send til retur, bytt enkeltenheter direkte, skriv ut eller eksporter til CSV.
+
+### Språk
+
+Systemet finnes på norsk og engelsk. Hver bruker velger språk under **Profil** (ikonet øverst til høyre), og innloggingssiden har en lenke for Norsk/English. Brukere som ikke har valgt selv, får standardspråket, som admin setter under **Admin → Innstillinger** (norsk fra start).
+
+Språket styrer alle menyer, knapper, meldinger, datoer (03.12.2026 / 3 Dec 2026), tall og priser (1 234 kr / NOK 1,234) og CSV-eksport (norsk: semikolon og desimalkomma, engelsk: komma og desimalpunktum, overskrifter på valgt språk). CSV-import godtar både norske og engelske kolonnenavn.
+
+Det som lagres, blir stående på språket det ble skrevet på: navn og notater dere skriver selv, kommentarer i flyttehistorikken og revisjonsloggen (som alltid er på norsk).
+
+**Oversettelser:** norsk er kildespråket i koden. `t('Kunder')` slår opp teksten i `lang/en.php`, og viser den norske teksten om oversettelsen mangler. Etter endringer i tekster, kjør:
+
+```
+php bin/i18n-check.php
+```
+
+Den lister tekster som mangler eller ikke lenger brukes, og sjekker at plassholdere (`%s`, `%d`) stemmer. Et nytt språk legges til med en ny fil `lang/<kode>.php` og en linje i `LANGS` i `lib/i18n.php`.
 
 ### Vareregister (valgfritt)
 

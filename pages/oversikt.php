@@ -19,49 +19,49 @@ $expiring = q("SELECT k.*, c.number, c.name AS customer, date(k.start_date, '+' 
     ORDER BY bind_to LIMIT 20");
 $warranty = (int)qv("SELECT COUNT(*) FROM devices WHERE status IN ('utplassert','lager') AND warranty_until IS NOT NULL AND warranty_until <= date('now', '+60 days')");
 
-page_head('Oversikt', 'oversikt', 'Utleid NaaS-utstyr');
+page_head(t('Oversikt'), 'oversikt', t('Utleid NaaS-utstyr'));
 ?>
 <div class="tiles">
-  <a class="tile" href="<?= h(url('kunder')) ?>"><b><?= $customers ?></b><span>Aktive kunder</span></a>
-  <div class="tile"><b><?= $sites ?></b><span>Aktive siter</span></div>
-  <a class="tile" href="<?= h(url('utstyr', ['status' => 'utplassert'])) ?>"><b><?= $deployed ?></b><span>Enheter utplassert</span></a>
-  <a class="tile" href="<?= h(url('lager')) ?>"><b><?= $stock ?></b><span>På lager</span></a>
-  <a class="tile" href="<?= h(url('retur')) ?>"><b><?= (int)$openRet['n'] ?></b><span>Åpne returer<?= (int)$openRet['lev'] ? ' · ' . (int)$openRet['lev'] . ' hos leverandør' : '' ?></span></a>
-  <a class="tile" href="<?= h(url('levetid', ['ar' => $ageYears])) ?>"><b><?= $old ?></b><span>Utplassert over <?= $ageYears ?> år</span></a>
+  <a class="tile" href="<?= h(url('kunder')) ?>"><b><?= $customers ?></b><span><?= t('Aktive kunder') ?></span></a>
+  <div class="tile"><b><?= $sites ?></b><span><?= t('Aktive siter') ?></span></div>
+  <a class="tile" href="<?= h(url('utstyr', ['status' => 'utplassert'])) ?>"><b><?= $deployed ?></b><span><?= t('Enheter utplassert') ?></span></a>
+  <a class="tile" href="<?= h(url('lager')) ?>"><b><?= $stock ?></b><span><?= t('På lager') ?></span></a>
+  <a class="tile" href="<?= h(url('retur')) ?>"><b><?= (int)$openRet['n'] ?></b><span><?= t('Åpne returer') ?><?= (int)$openRet['lev'] ? ' · ' . h(t('%d hos leverandør', (int)$openRet['lev'])) : '' ?></span></a>
+  <a class="tile" href="<?= h(url('levetid', ['ar' => $ageYears])) ?>"><b><?= $old ?></b><span><?= h(t('Utplassert over %d år', $ageYears)) ?></span></a>
 </div>
 <div class="card">
-  <h2>Utplassert per type</h2>
-  <table class="list admin"><thead><tr><th>Type</th><th class="r">Utplassert</th><th class="r">På lager</th></tr></thead><tbody>
+  <h2><?= t('Utplassert per type') ?></h2>
+  <table class="list admin"><thead><tr><th><?= t('Type') ?></th><th class="r"><?= t('Utplassert') ?></th><th class="r"><?= t('På lager') ?></th></tr></thead><tbody>
 <?php foreach ($byType as $t): ?>
-  <tr><td><?= h($t['name']) ?></td><td class="r"><?= (int)$t['ute'] ?></td><td class="r"><?= (int)$t['lager'] ?></td></tr>
+  <tr><td><?= h(t($t['name'])) ?></td><td class="r"><?= (int)$t['ute'] ?></td><td class="r"><?= (int)$t['lager'] ?></td></tr>
 <?php endforeach; ?>
   </tbody></table>
 </div>
 <?php if ($expiring || $warranty): ?>
 <div class="card">
-  <h2>Trenger oppfølging</h2>
-<?php if ($warranty): ?><p><a href="<?= h(url('utstyr')) ?>"><?= $warranty ?> enheter</a> har garanti som går ut innen 60 dager.</p><?php endif; ?>
+  <h2><?= t('Trenger oppfølging') ?></h2>
+<?php if ($warranty): ?><p><?= t('%s har garanti som går ut innen 60 dager.', a(url('utstyr'), tn($warranty, '%d enhet', '%d enheter'))) ?></p><?php endif; ?>
 <?php if ($expiring): ?>
-  <table class="list admin"><thead><tr><th>Kunde</th><th>Avtale</th><th>Binding til</th></tr></thead><tbody>
+  <table class="list admin"><thead><tr><th><?= t('Kunde') ?></th><th><?= t('Avtale') ?></th><th><?= t('Binding til') ?></th></tr></thead><tbody>
 <?php foreach ($expiring as $k): ?>
   <tr><td><a href="<?= h(url('kunde', ['id' => $k['customer_id']])) ?>"><?= h($k['number'] . ' ' . $k['customer']) ?></a></td><td><?= h($k['name']) ?></td>
-  <td class="nowrap"><?= h(fmt_date($k['bind_to'])) ?> <span class="tag <?= $k['bind_to'] < today() ? 'gone' : 'warn' ?>"><?= $k['bind_to'] < today() ? 'Utløpt' : 'Snart' ?></span></td></tr>
+  <td class="nowrap"><?= h(fmt_date($k['bind_to'])) ?> <span class="tag <?= $k['bind_to'] < today() ? 'gone' : 'warn' ?>"><?= $k['bind_to'] < today() ? t('Utløpt') : t('Snart') ?></span></td></tr>
 <?php endforeach; ?>
   </tbody></table>
 <?php endif; ?>
 </div>
 <?php endif; ?>
 <div class="card">
-  <h2>Siste hendelser</h2>
-<?php if (!$recent): ?><p class="empty">Ingen hendelser ennå. Start med å <a href="<?= h(url('kunde_rediger')) ?>">opprette en kunde</a> og <a href="<?= h(url('enhet_ny')) ?>">registrere utstyr</a>.</p><?php else: ?>
-  <div class="scroll"><table class="list admin"><thead><tr><th>Dato</th><th>Enhet</th><th>Til</th><th>Av</th><th>Kommentar</th></tr></thead><tbody>
+  <h2><?= t('Siste hendelser') ?></h2>
+<?php if (!$recent): ?><p class="empty"><?= t('Ingen hendelser ennå. Start med å %1$s og %2$s.', a(url('kunde_rediger'), t('opprette en kunde')), a(url('enhet_ny'), t('registrere utstyr'))) ?></p><?php else: ?>
+  <div class="scroll"><table class="list admin"><thead><tr><th><?= t('Dato') ?></th><th><?= t('Enhet') ?></th><th><?= t('Til') ?></th><th><?= t('Av') ?></th><th><?= t('Kommentar') ?></th></tr></thead><tbody>
 <?php foreach ($recent as $p): ?>
   <tr>
     <td class="nowrap"><?= h(fmt_date($p['from_date'])) ?></td>
-    <td><a class="mono" href="<?= h(url('enhet', ['id' => $p['device_id']])) ?>"><?= h($p['serial']) ?></a> <span class="muted"><?= h($p['type']) ?></span></td>
+    <td><a class="mono" href="<?= h(url('enhet', ['id' => $p['device_id']])) ?>"><?= h($p['serial']) ?></a> <span class="muted"><?= h(t($p['type'])) ?></span></td>
     <td><?php if ($p['site_id']): ?><a href="<?= h(url('kunde', ['id' => $p['customer_id']])) ?>"><?= h($p['number'] . ' ' . $p['customer']) ?></a> / <a href="<?= h(url('site', ['id' => $p['site_id']])) ?>"><?= h($p['site']) ?></a><?php else: ?><?= status_tag($p['status']) ?><?php endif; ?></td>
     <td class="muted"><?= h($p['user']) ?></td>
-    <td class="muted"><?= h($p['comment']) ?></td>
+    <td class="muted"><?= h(t($p['comment'])) ?></td>
   </tr>
 <?php endforeach; ?>
   </tbody></table></div>

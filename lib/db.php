@@ -252,6 +252,10 @@ CREATE INDEX returns_stage ON returns(stage);
 CREATE INDEX returns_customer ON returns(customer_id);
 CREATE UNIQUE INDEX returns_open ON returns(device_id) WHERE stage != 'lukket';
 SQL,
+        3 => <<<SQL
+-- Språk per bruker ('' = systemets standardspråk)
+ALTER TABLE users ADD COLUMN lang TEXT NOT NULL DEFAULT '';
+SQL,
     ];
 }
 

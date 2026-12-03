@@ -16,28 +16,28 @@ if (mb_strlen($qtxt) >= 2) {
     if ($hits === 1 && count($res['kunder']) === 1 && $res['kunder'][0]['number'] === $qtxt) redirect(url('kunde', ['id' => $res['kunder'][0]['id']]));
     if ($hits === 1 && count($res['enheter']) === 1 && strcasecmp($res['enheter'][0]['serial'], $qtxt) === 0) redirect(url('enhet', ['id' => $res['enheter'][0]['id']]));
 }
-page_head('Søk', 'sok', $qtxt !== '' ? 'Søk etter «' . $qtxt . '»' : '');
+page_head(t('Søk'), 'sok', $qtxt !== '' ? t('Søk etter «%s»', $qtxt) : '');
 ?>
 <form class="card bar" method="get" action="index.php">
   <input type="hidden" name="p" value="sok">
-  <input type="search" name="q" value="<?= h($qtxt) ?>" placeholder="Kundenr, kundenavn, site, adresse, serienr, MAC, modell" autofocus>
-  <button class="primary" type="submit">Søk</button>
+  <input type="search" name="q" value="<?= h($qtxt) ?>" placeholder="<?= h(t('Kundenr, kundenavn, site, adresse, serienr, MAC, modell')) ?>" autofocus>
+  <button class="primary" type="submit"><?= t('Søk') ?></button>
 </form>
 <?php if (mb_strlen($qtxt) < 2): ?>
-<p class="empty">Skriv minst to tegn.</p>
+<p class="empty"><?= t('Skriv minst to tegn.') ?></p>
 <?php elseif (!$res['kunder'] && !$res['siter'] && !$res['enheter']): ?>
-<p class="empty">Ingen treff på «<?= h($qtxt) ?>».</p>
+<p class="empty"><?= h(t('Ingen treff på «%s».', $qtxt)) ?></p>
 <?php else: ?>
 <?php if ($res['kunder']): ?>
-<h2>Kunder (<?= count($res['kunder']) ?>)</h2>
+<h2><?= h(t('Kunder (%d)', count($res['kunder']))) ?></h2>
 <div class="card"><table class="list"><tbody>
 <?php foreach ($res['kunder'] as $c): ?>
-  <tr><td class="mono"><a href="<?= h(url('kunde', ['id' => $c['id']])) ?>"><?= h($c['number']) ?></a></td><td><a href="<?= h(url('kunde', ['id' => $c['id']])) ?>"><?= h($c['name']) ?></a></td><td class="muted"><?= h($c['contact_name']) ?></td><td><?= $c['status'] === 'aktiv' ? '' : '<span class="tag">Avsluttet</span>' ?></td></tr>
+  <tr><td class="mono"><a href="<?= h(url('kunde', ['id' => $c['id']])) ?>"><?= h($c['number']) ?></a></td><td><a href="<?= h(url('kunde', ['id' => $c['id']])) ?>"><?= h($c['name']) ?></a></td><td class="muted"><?= h($c['contact_name']) ?></td><td><?= $c['status'] === 'aktiv' ? '' : '<span class="tag">' . h(t('Avsluttet')) . '</span>' ?></td></tr>
 <?php endforeach; ?>
 </tbody></table></div>
 <?php endif; ?>
 <?php if ($res['siter']): ?>
-<h2>Siter (<?= count($res['siter']) ?>)</h2>
+<h2><?= h(t('Siter (%d)', count($res['siter']))) ?></h2>
 <div class="card"><table class="list"><tbody>
 <?php foreach ($res['siter'] as $s): ?>
   <tr><td><a href="<?= h(url('site', ['id' => $s['id']])) ?>"><?= h($s['name']) ?></a></td><td><?= h($s['number'] . ' ' . $s['customer']) ?></td><td class="muted"><?= h(trim($s['address'] . ' ' . $s['city'])) ?></td></tr>
@@ -45,7 +45,7 @@ page_head('Søk', 'sok', $qtxt !== '' ? 'Søk etter «' . $qtxt . '»' : '');
 </tbody></table></div>
 <?php endif; ?>
 <?php if ($res['enheter']): ?>
-<h2>Enheter (<?= count($res['enheter']) ?>)</h2>
+<h2><?= h(t('Enheter (%d)', count($res['enheter']))) ?></h2>
 <div class="card"><?php device_table($res['enheter'], ['kunde', 'status']); ?></div>
 <?php endif; ?>
 <?php endif; ?>
