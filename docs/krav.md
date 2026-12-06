@@ -28,17 +28,21 @@ Utenfor omfang i første versjon: fakturering (systemet viser bare listepris og 
 |---|---|
 | Serienummer og MAC per enhet | Ferdig |
 | Lagerstatus per modell | Ferdig |
+| Nye modeller læres ved registrering (skriv inn, lagres automatisk), ubrukte modeller kan slettes | Ferdig |
 | Revisjonslogg | Ferdig |
 | Innlogging med roller (Admin, Tekniker, Lesetilgang) | Ferdig |
 | Eksport til CSV/Excel | Ferdig |
 | Import fra CSV | Ferdig |
 | Avtale med bindingstid og varsel 90 dager før | Ferdig |
 | Nattlig sikkerhetskopi | Ferdig (ikke i opprinnelig liste) |
+| Returhåndtering: kontroll, RMA hos leverandør, kassering, med RMA-nr og historikk | Ferdig (ønsket av Erik) |
+| Bytte av enhet i én handling, koblet gammel ↔ ny | Ferdig (ønsket av Erik) |
+| Levetid: enheter utplassert i mer enn X år, med filter og eksport | Ferdig (ønsket av Erik) |
+| Engelsk språk: språkvalg per bruker, datoer og tall etter språk, norsk standard | Ferdig (ønsket av Erik) |
 
 ## Senere
 
 - Fakturagrunnlag per måned med del-måned ved start og stopp
-- Bytte ved RMA i én handling, med kobling mellom gammel og ny enhet
 - Garantivarsel (enkel variant finnes på Oversikt)
 - Etikett med QR-kode
 - Vedlegg per site (bilde av rack, tegning, avtale-PDF)
