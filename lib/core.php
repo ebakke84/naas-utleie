@@ -5,12 +5,16 @@ declare(strict_types=1);
 $cfg = require __DIR__ . '/../config.php';
 function cfg(string $k, $default = null) { global $cfg; return $cfg[$k] ?? $default; }
 
+// get_cfg_var, ikke ini_get: nyere PHP svarer «UTC» også når php.ini ikke har noen verdi
+if (!get_cfg_var('date.timezone')) date_default_timezone_set(cfg('timezone', 'Europe/Oslo'));
+
 require __DIR__ . '/db.php';
 require __DIR__ . '/i18n.php';
 
 const IDLE_SECONDS = 28800;     // logges ut etter 8 t uten aktivitet
 const LOGIN_MAX_FAILS = 5;      // maks 5 feilede innlogginger per IP …
 const LOGIN_WINDOW = 900;       // … per 15 min
+const LOGIN_LOG_DAYS = 90;      // innloggingsloggen har IP-adresser og ryddes derfor
 
 if (PHP_SAPI !== 'cli') {
     header("Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; form-action 'self'; frame-ancestors 'none'; base-uri 'none'; object-src 'none'");
@@ -103,6 +107,16 @@ function login_blocked(): bool {
 }
 function login_failed(): void { exec_sql('INSERT INTO login_attempts(ip, ts) VALUES(?, ?)', [client_ip(), time()]); }
 function login_reset(): void { exec_sql('DELETE FROM login_attempts WHERE ip = ?', [client_ip()]); }
+
+/** Logg et innloggingsforsøk. $result: ok, feil eller sperret. Vises under Admin → Systemstatus. */
+function log_login(string $email, string $result): void {
+    // Bare gyldige adresser lagres, i tilfelle noen skriver passordet i e-postfeltet
+    $email = filter_var($email, FILTER_VALIDATE_EMAIL) ? strtolower($email) : '';
+    // En sperret IP logges én gang per sperreperiode, ellers kan den fylle loggen
+    if ($result === 'sperret' && qv("SELECT 1 FROM login_log WHERE ip = ? AND result = 'sperret' AND ts > datetime('now', ?)", [client_ip(), '-' . LOGIN_WINDOW . ' seconds'])) return;
+    exec_sql("DELETE FROM login_log WHERE ts < datetime('now', ?)", ['-' . LOGIN_LOG_DAYS . ' days']);
+    exec_sql('INSERT INTO login_log(ip, email, user_id, result) VALUES(?, ?, (SELECT id FROM users WHERE email = ?), ?)', [client_ip(), $email, $email, $result]);
+}
 
 function attempt_login(string $email, string $pw): bool {
     $u = q1('SELECT * FROM users WHERE email = ? AND active = 1', [$email]);

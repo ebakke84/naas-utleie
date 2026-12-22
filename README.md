@@ -31,6 +31,7 @@ Teknisk er det laget på samme måte som UniFi Spec: ren PHP med SQLite, ingen C
 | `lib/devices.php` | Utplassering, flytting, historikk og levetid for utstyr |
 | `lib/returns.php` | Retursaker, RMA og bytte |
 | `lib/additions.php` | Nedskrivning og månedspris for tillegg i avtaleperioden |
+| `lib/system.php` | Status for backup og disk, og lesing av logger |
 | `lib/i18n.php`, `lang/en.php` | Språk: oppslag av tekster og engelsk oversettelse |
 | `bin/i18n-check.php` | Viser tekster som mangler oversettelse |
 | `config.php` | Stien til databasen (standard: `/var/lib/naasutleie/naasutleie.sqlite`) |
@@ -137,6 +138,16 @@ Søkefeltet øverst finner kunder, siter og enheter. Eksakt kundenummer eller se
 
 For utstyr matcher `modell` modellnavn, SKU eller «Produsent Modell». Uten `kundenr` og `site` legges enheten på lager. Datoer kan skrives `2025-01-31` eller `31.01.2025`.
 
+### Systemstatus
+
+**Admin → Backup, systemstatus og logger** viser:
+
+- **Backup:** om nattens backup gikk bra, når den siste ble tatt, alle kopier på disk og feilede kjøringer med feilmelding. Også ledig disk, databasestørrelse og hvilken versjon som kjører. Status blir «Forsinket» når siste kopi er over 26 timer gammel.
+- **Innlogginger:** vellykkede, feilede og sperrede forsøk med IP-adresse. Slettes etter 90 dager.
+- **Systemfeil:** feil fra PHP-loggen, der like feil er slått sammen.
+
+Siden leser bare filer appen selv eier. nginx-loggen (`/var/log/nginx/naasutleie.*.log`) og systemd-loggen må fortsatt leses på serveren.
+
 ### Eksport
 
 CSV med semikolon og UTF-8, som åpnes riktig i norsk Excel: kundeliste, utstyr (alt, per kunde, per site eller filtrert), retursaker, levetid og full flyttehistorikk.
@@ -219,7 +230,7 @@ Lagrede valg brukes på nytt. Databasen migreres automatisk ved første forespø
 `install.sh` setter opp en systemd-timer (i stedet for cron) som tar backup hver natt kl. 02:30, med opptil 20 minutter tilfeldig forsinkelse. Var serveren av, kjøres den ved oppstart.
 
 - `bin/backup.sh` kjører som systembrukeren `naasutleie` og bruker `sqlite3 .backup`, som er trygt mens appen er i bruk.
-- Kopien sjekkes med `PRAGMA integrity_check` og pakkes med gzip.
+- Kopien sjekkes med `PRAGMA integrity_check` og pakkes med gzip. Feiler noe, slettes den halvferdige kopien og feilen vises under Admin → Systemstatus.
 - Filene havner i `/var/lib/naasutleie/backup/naasutleie-ÅÅÅÅMMDD-TTMMSS.sqlite.gz` og kan bare leses av appbrukeren.
 - Kopier eldre enn 14 dager slettes.
 
@@ -227,6 +238,7 @@ Lagrede valg brukes på nytt. Databasen migreres automatisk ved første forespø
 systemctl list-timers naasutleie-backup.timer   # neste kjøring
 sudo systemctl start naasutleie-backup          # ta backup nå
 journalctl -u naasutleie-backup                 # logg / feil
+cat /var/log/naasutleie/backup.log              # resultat per kjøring (vises også i Admin)
 ls -lh /var/lib/naasutleie/backup/
 ```
 

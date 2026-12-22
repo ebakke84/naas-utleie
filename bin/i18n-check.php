@@ -43,8 +43,9 @@ foreach ($files as $f) foreach (strings_in($f) as $s) $need[$s][] = basename($f)
 // Lister som oversettes med tl()/tv() der de brukes, og navn som vises via t($verdi)
 require_once "$root/lib/db.php";
 require_once "$root/lib/devices.php";
+require_once "$root/lib/system.php";
 $extra = array_merge(array_values(DEVICE_STATUS), array_values(RETURN_REASONS), array_values(RETURN_CONDITIONS), array_values(RETURN_STAGES),
-    array_values(RETURN_OUTCOMES), array_values(ROLES), array_values(AGE_BASIS),
+    array_values(RETURN_OUTCOMES), array_values(ROLES), array_values(AGE_BASIS), array_values(BACKUP_STATES), array_values(LOGIN_RESULTS),
     ['Oversikt', 'Kunder', 'Utstyr', 'Lager', 'Retur', 'Admin'],                   // menyen
     ['Brannmur', 'Switch', 'Aksesspunkt'],                                         // standard utstyrstyper
     ['Aktiv', 'Avsluttet', 'Registrert'],                                          // kundestatus og første historikklinje

@@ -273,6 +273,18 @@ CREATE TABLE contract_additions (
 );
 CREATE INDEX contract_additions_contract ON contract_additions(contract_id);
 SQL,
+        5 => <<<SQL
+-- Innloggingslogg, vises under Admin → Systemstatus. Ryddes etter LOGIN_LOG_DAYS.
+CREATE TABLE login_log (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  ts TEXT NOT NULL DEFAULT (datetime('now')),
+  ip TEXT NOT NULL,
+  email TEXT NOT NULL DEFAULT '',
+  user_id INTEGER REFERENCES users(id),
+  result TEXT NOT NULL CHECK (result IN ('ok','feil','sperret'))
+);
+CREATE INDEX login_log_ts ON login_log(ts);
+SQL,
     ];
 }
 

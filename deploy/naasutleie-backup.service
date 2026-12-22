@@ -6,5 +6,5 @@ Description=NaaS Utleie – sikkerhetskopi av databasen
 Type=oneshot
 User=naasutleie
 Group=naasutleie
-ExecStart=/var/www/naasutleie/bin/backup.sh /var/lib/naasutleie/naasutleie.sqlite /var/lib/naasutleie/backup
+ExecStart=/var/www/naasutleie/bin/backup.sh /var/lib/naasutleie/naasutleie.sqlite /var/lib/naasutleie/backup /var/log/naasutleie/backup.log
 Nice=10

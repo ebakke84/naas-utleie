@@ -25,6 +25,7 @@ customers 1 ─── n sites 1 ─── n placements n ─── 1 devices n �
 | `audit` | `ts`, `user_id`, `user_name`, `action`, `entity`, `entity_id`, `summary`, `details` | Revisjonslogg. `details` er JSON med felt som endret seg (før → etter) |
 | `settings` | `k`, `v` | Tittel, første kundenummer og standardspråk (`default_lang`) |
 | `login_attempts` | `ip`, `ts` | Sperre etter 5 feil per IP per 15 min |
+| `login_log` | `ts`, `ip`, `email`, `user_id`, `result` (ok/feil/sperret) | Vises under Admin → Systemstatus. Slettes etter 90 dager |
 
 ## Status for en enhet
 
