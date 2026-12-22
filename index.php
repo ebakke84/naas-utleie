@@ -4,6 +4,7 @@ declare(strict_types=1);
 require __DIR__ . '/lib/core.php';
 require __DIR__ . '/lib/devices.php';
 require __DIR__ . '/lib/returns.php';
+require __DIR__ . '/lib/additions.php';
 
 // Side => minste rolle som kreves
 const PAGES = [
@@ -15,6 +16,7 @@ const PAGES = [
     'kunde'      => 'les',
     'kunde_rediger' => 'tekniker',
     'avtale_rediger' => 'tekniker',
+    'tillegg'    => 'tekniker',
     'site'       => 'les',
     'site_rediger' => 'tekniker',
     'utstyr'     => 'les',

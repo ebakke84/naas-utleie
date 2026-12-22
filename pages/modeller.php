@@ -15,7 +15,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         // Bare modeller som ikke er brukt på noen enhet kan slettes (f.eks. feilskrevne modeller lagt til ved registrering)
         $old = q1('SELECT * FROM models WHERE id = ?', [(int)post('id')]);
         if (!$old) flash(t('Fant ikke modellen.'), 'err');
-        elseif (qv('SELECT COUNT(*) FROM devices WHERE model_id = ?', [$old['id']])) flash(t('Modellen er brukt på enheter og kan ikke slettes. Sett den som inaktiv i stedet.'), 'err');
+        elseif (qv('SELECT (SELECT COUNT(*) FROM devices WHERE model_id = ?) + (SELECT COUNT(*) FROM contract_additions WHERE model_id = ?)', [$old['id'], $old['id']])) flash(t('Modellen er brukt på enheter eller tillegg og kan ikke slettes. Sett den som inaktiv i stedet.'), 'err');
         else {
             exec_sql('DELETE FROM models WHERE id = ?', [$old['id']]);
             audit('slett', 'modell', (int)$old['id'], 'Slettet modell ' . trim($old['vendor'] . ' ' . $old['name']), $old, null);
