@@ -357,8 +357,8 @@ check_php() {
         ok "bruker eksisterende PHP $PHPV med egen pool"
     else
         PHPV=""
-        PKGS+=(php-fpm php-sqlite3)
-        plan "installere php-fpm og php-sqlite3 (distribusjonens standardversjon)"
+        PKGS+=(php-fpm php-sqlite3 php-mbstring)
+        plan "installere php-fpm, php-sqlite3 og php-mbstring (distribusjonens standardversjon)"
     fi
 
     if [[ -n $PHPV ]]; then
@@ -366,6 +366,10 @@ check_php() {
         if ! pkg_installed "php$PHPV-sqlite3"; then
             PKGS+=("php$PHPV-sqlite3")
             plan "installere php$PHPV-sqlite3 (blir tilgjengelig for alle PHP $PHPV-pooler, endrer ikke oppførselen deres)"
+        fi
+        if ! pkg_installed "php$PHPV-mbstring"; then
+            PKGS+=("php$PHPV-mbstring")
+            plan "installere php$PHPV-mbstring (blir tilgjengelig for alle PHP $PHPV-pooler, endrer ikke oppførselen deres)"
         fi
         [[ -x /usr/bin/php$PHPV ]] || { PKGS+=("php$PHPV-cli"); plan "installere php$PHPV-cli (trengs for å sette admin-passord)"; }
         if ! "php-fpm$PHPV" -t >/dev/null 2>&1; then
@@ -581,6 +585,7 @@ install_packages() {
     local extra=()
     [[ -x /usr/bin/php$PHPV ]] || extra+=("php$PHPV-cli")
     pkg_installed "php$PHPV-sqlite3" || extra+=("php$PHPV-sqlite3")
+    pkg_installed "php$PHPV-mbstring" || extra+=("php$PHPV-mbstring")
     if (( ${#extra[@]} )); then
         apt-get install -y -qq --no-upgrade --no-install-recommends "${extra[@]}" >/dev/null
         PKGS+=("${extra[@]}")
@@ -593,7 +598,8 @@ verify_php_modules() {
     [[ -x /usr/bin/php$PHPV ]] || die "/usr/bin/php$PHPV mangler etter installasjon (php$PHPV-cli)"
     local mods; mods=$("/usr/bin/php$PHPV" -m 2>/dev/null || true)
     grep -qix 'pdo_sqlite' <<<"$mods" || die "pdo_sqlite mangler for php$PHPV-cli"
-    ok "PHP $PHPV med pdo_sqlite"
+    compgen -G "/etc/php/$PHPV/fpm/conf.d/*mbstring*" >/dev/null || die "mbstring er ikke aktivert for PHP $PHPV-FPM"
+    ok "PHP $PHPV med pdo_sqlite og mbstring"
 }
 
 create_user_dirs() {
