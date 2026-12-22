@@ -15,6 +15,7 @@ customers 1 ─── n sites 1 ─── n placements n ─── 1 devices n �
 | `customers` | `number` (6 siffer, unik), `name`, `org_nr`, `contact_name`, `email`, `phone`, `status` (aktiv/avsluttet), `notes` | Slettes aldri, bare avsluttes. Kan ikke avsluttes mens den har utstyr ute |
 | `sites` | `customer_id`, `name` (unik per kunde), `address`, `postal_code`, `city`, `contact_name`, `contact_phone`, `notes`, `active` | Mange per kunde |
 | `contracts` | `customer_id`, `name`, `start_date`, `months` (bindingstid), `notice_months`, `end_date`, `notes` | Avtaler med binding som utløper innen 90 dager vises på Oversikt |
+| `contract_additions` | `contract_id`, `model_id`, `qty`, `unit_cost`, `markup` (%), `start_date`, `months`, `monthly_price`, `notes` | Tillegg underveis i avtalen. `months` og `monthly_price` er låst til det som gjaldt ved lagring. Slettes sammen med avtalen |
 | `device_types` | `name`, `sort` | Brannmur, Switch, Aksesspunkt. Flere kan legges til |
 | `models` | `type_id`, `vendor`, `name`, `sku`, `monthly_price`, `active` | Prisen brukes til listepris per kunde og i eksport |
 | `devices` | `model_id`, `serial` (unik), `mac`, `asset_tag`, `status`, `site_id`, `since`, `purchased_on`, `warranty_until`, `notes` | `status`/`site_id`/`since` er en kopi av den åpne plasseringen, for raske oppslag |
@@ -70,5 +71,6 @@ Migrering 2 la til status `kontroll` (tabellene `devices` og `placements` bygges
 
 Migrering 3 la til `users.lang` for språkvalg per bruker.
 
+Migrering 4 la til `contract_additions` for tillegg i avtaleperioden.
 
 `PRAGMA user_version` holder styr på hvilke migreringer som er kjørt. Nye endringer legges til som et nytt nummer nederst i `migrations()` i `lib/db.php`, og kjøres automatisk ved første forespørsel etter oppdatering.

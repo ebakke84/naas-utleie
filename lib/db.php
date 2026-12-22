@@ -256,6 +256,23 @@ SQL,
 -- Språk per bruker ('' = systemets standardspråk)
 ALTER TABLE users ADD COLUMN lang TEXT NOT NULL DEFAULT '';
 SQL,
+        4 => <<<SQL
+-- Utstyr som kommer til underveis i en avtale. months og monthly_price er det som ble avtalt, og endres ikke om avtalen endres.
+CREATE TABLE contract_additions (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  contract_id INTEGER NOT NULL REFERENCES contracts(id) ON DELETE CASCADE,
+  model_id INTEGER NOT NULL REFERENCES models(id),
+  qty INTEGER NOT NULL CHECK (qty > 0),
+  unit_cost REAL NOT NULL,
+  markup REAL NOT NULL DEFAULT 0,
+  start_date TEXT NOT NULL,
+  months INTEGER NOT NULL CHECK (months > 0),
+  monthly_price REAL NOT NULL,
+  notes TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX contract_additions_contract ON contract_additions(contract_id);
+SQL,
     ];
 }
 

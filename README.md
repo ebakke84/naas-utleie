@@ -30,6 +30,7 @@ Teknisk er det laget på samme måte som UniFi Spec: ren PHP med SQLite, ingen C
 | `lib/db.php` | Databaseskjema og migreringer |
 | `lib/devices.php` | Utplassering, flytting, historikk og levetid for utstyr |
 | `lib/returns.php` | Retursaker, RMA og bytte |
+| `lib/additions.php` | Nedskrivning og månedspris for tillegg i avtaleperioden |
 | `lib/i18n.php`, `lang/en.php` | Språk: oppslag av tekster og engelsk oversettelse |
 | `bin/i18n-check.php` | Viser tekster som mangler oversettelse |
 | `config.php` | Stien til databasen (standard: `/var/lib/naasutleie/naasutleie.sqlite`) |
@@ -62,6 +63,14 @@ Teknisk er det laget på samme måte som UniFi Spec: ren PHP med SQLite, ingen C
 7. **Retur:** kryss av enheter på en site og velg «Retur valgte», eller bruk **Retur → Ny retur** og skann serienumrene på boksene som kom inn.
 
 Datoen for en flytting kan ikke være før forrige plassering startet. Da holder historikken seg konsistent.
+
+### Tillegg i avtaleperioden
+
+Får kunden mer utstyr underveis i en avtale, regner **Kunde → Avtaler → Beregn tillegg** ut månedsprisen. Velg modell, antall, innkjøpspris og startdato, og eventuelt påslag i prosent. Innkjøpet nedskrives lineært til 0 over de hele månedene som er igjen av avtalen.
+
+Eksempel: avtale på 36 måneder, 3 aksesspunkter à 2 400 kr etter 12 måneder. 7 200 kr over 24 måneder gir 300 kr per måned uten påslag, og 360 kr med 20 %.
+
+Månedsprisen rundes opp til hel krone per stk. Perioden varer til avtalens sluttdato hvis den er satt, ellers til bindingstiden er ute. Tillegg som lagres vises på kundesiden med pris og restverdi i dag. De er et prisgrunnlag: selve enhetene legges ut på siten som vanlig, og «per måned (listepris)» på kundesiden påvirkes ikke.
 
 ### Returhåndtering og RMA
 

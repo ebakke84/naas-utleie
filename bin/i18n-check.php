@@ -50,8 +50,8 @@ $extra = array_merge(array_values(DEVICE_STATUS), array_values(RETURN_REASONS), 
     ['Aktiv', 'Avsluttet', 'Registrert'],                                          // kundestatus og første historikklinje
     ['kunder', 'utstyr', 'retur', 'levetid', 'historikk'],                         // filnavn ved eksport
     ['opprett', 'endre', 'slett', 'flytt', 'utplasser', 'hent_inn', 'bytte', 'eksport', 'import', // revisjonslogg
-     'kunde', 'site', 'avtale', 'enhet', 'modell', 'type', 'bruker', 'innstillinger', 'plassering',
-     'Kunde', 'Site', 'Avtale', 'Enhet', 'Modell', 'Type', 'Bruker', 'Innstillinger', 'Plassering', 'Retur']);
+     'kunde', 'site', 'avtale', 'enhet', 'modell', 'type', 'bruker', 'innstillinger', 'plassering', 'tillegg',
+     'Kunde', 'Site', 'Avtale', 'Enhet', 'Modell', 'Type', 'Bruker', 'Innstillinger', 'Plassering', 'Retur', 'Tillegg']);
 foreach ($extra as $s) $need[$s][] = 'lister';
 
 $missing = array_diff_key($need, $table);
