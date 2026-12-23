@@ -33,10 +33,18 @@ readonly APP_FILES=(index.php config.php app.js theme.js style.css lib/core.php 
     pages/enhet_rediger.php pages/flytt.php pages/import.php pages/kunde.php pages/kunde_rediger.php pages/kunder.php
     pages/lager.php pages/logg.php pages/login.php pages/logout.php pages/modeller.php pages/oversikt.php pages/profil.php
     pages/site.php pages/site_rediger.php pages/sok.php pages/system.php pages/tillegg.php pages/utplasser.php pages/utstyr.php
-    pages/bytte.php pages/levetid.php pages/retur.php pages/retur_ny.php pages/retur_sak.php bin/user.php bin/backup.sh bin/i18n-check.php)
-readonly DEPLOY_FILES=(deploy/php-fpm-naasutleie.conf deploy/logrotate-naasutleie deploy/naasutleie-backup.service deploy/naasutleie-backup.timer)
+    pages/bytte.php pages/levetid.php pages/retur.php pages/retur_ny.php pages/retur_sak.php bin/user.php bin/backup.sh bin/cert.sh bin/dns-hook.py bin/i18n-check.php)
+readonly DEPLOY_FILES=(deploy/php-fpm-naasutleie.conf deploy/logrotate-naasutleie deploy/naasutleie-backup.service deploy/naasutleie-backup.timer
+    deploy/naasutleie-cert.service deploy/naasutleie-cert.timer)
 readonly BACKUP_UNIT=/etc/systemd/system/naasutleie-backup.service
 readonly BACKUP_TIMER=/etc/systemd/system/naasutleie-backup.timer
+# Let's Encrypt med DNS-01: egen bruker uten root, egen certbot-mappe
+readonly CERT_USER=naasutleie-cert
+readonly CERT_DIR=/var/lib/naasutleie-cert
+readonly CERT_UNIT=/etc/systemd/system/naasutleie-cert.service
+readonly CERT_TIMER=/etc/systemd/system/naasutleie-cert.timer
+readonly CERT_ENV=$CONF_DIR/cert.env
+readonly DNS_CONF=$CONF_DIR/dns.conf
 # Navn vi bruker i nginx sin felles http-kontekst – må ikke finnes fra før
 readonly NGINX_NAMES='naasutleie_(post_key|post|app|ssl|noquery|from_proxy|https)'
 
@@ -47,6 +55,7 @@ readonly CF_FALLBACK="173.245.48.0/20,103.21.244.0/22,103.22.200.0/22,103.31.4.0
 DOMAIN=""
 TLS=""                 # letsencrypt | custom | none
 EMAIL=""
+DNS_PROVIDER=none      # none (HTTP på port 80) | cloudflare | domeneshop – kun for letsencrypt
 CERT="" KEY=""
 PROXY=""               # none | cloudflare | other
 TRUSTED_PROXIES=""     # for PROXY=other
@@ -65,6 +74,9 @@ PLAN=() PKGS=() GENERATED=() WARNINGS=()
 PROXY_CIDRS=""
 HAVE_IPV6=yes
 SSL_CERT="" SSL_KEY=""
+DNS_CREDS_FILE=""      # --dns-credentials
+DNS_CREDS=""           # innholdet i $DNS_CONF
+DNS_CREDS_NEW=no
 
 # ---------- Utskrift ----------
 if [[ -t 1 ]]; then B=$'\e[1m' G=$'\e[32m' Y=$'\e[33m' R=$'\e[31m' N=$'\e[0m'; else B= G= Y= R= N=; fi
@@ -94,6 +106,12 @@ Domene og SSL
                            Eget sertifikat, f.eks. Cloudflare Origin Certificate eller wildcard
   --tls none               Ingen SSL på serveren (kun port 80) – for bruk bak Cloudflare/proxy
   --email ADRESSE          E-post til Let's Encrypt
+  --dns-provider cloudflare|domeneshop
+                           Let's Encrypt via DNS (DNS-01): port 80 trenger ikke være åpen
+                           fra internett. «none» går tilbake til HTTP på port 80.
+  --dns-credentials FIL    Fil med API-nøkkelen (ellers spør skriptet). Innhold:
+                             Cloudflare:  CLOUDFLARE_API_TOKEN=…
+                             Domeneshop:  DOMENESHOP_TOKEN=…  og  DOMENESHOP_SECRET=…
 
 Proxy foran serveren
   --proxy none             Ingen proxy (standard)
@@ -126,6 +144,8 @@ parse_args() {
             --domain)           DOMAIN=${2:?}; SET[DOMAIN]=1; shift ;;
             --tls)              TLS=${2:?}; SET[TLS]=1; shift ;;
             --email)            EMAIL=${2:?}; SET[EMAIL]=1; shift ;;
+            --dns-provider)     DNS_PROVIDER=${2:?}; SET[DNS_PROVIDER]=1; shift ;;
+            --dns-credentials)  DNS_CREDS_FILE=${2:?}; shift ;;
             --cert)             CERT=${2:?}; SET[CERT]=1; shift ;;
             --key)              KEY=${2:?}; SET[KEY]=1; shift ;;
             --proxy)            PROXY=${2:?}; SET[PROXY]=1; shift ;;
@@ -143,6 +163,7 @@ parse_args() {
         shift
     done
     if [[ -n $CERT && -z $TLS ]]; then TLS=custom; SET[TLS]=1; fi
+    if [[ $DNS_PROVIDER != none && -z $TLS ]]; then TLS=letsencrypt; SET[TLS]=1; fi
     return 0
 }
 
@@ -207,7 +228,7 @@ confirm() {
 }
 
 # ---------- Lagrede valg ----------
-readonly SAVED_VARS=(DOMAIN TLS EMAIL CERT KEY PROXY TRUSTED_PROXIES ORIGIN_LOCK SITE_ALLOW BASIC_AUTH BASIC_USER INSECURE_HTTP PHPV)
+readonly SAVED_VARS=(DOMAIN TLS EMAIL DNS_PROVIDER CERT KEY PROXY TRUSTED_PROXIES ORIGIN_LOCK SITE_ALLOW BASIC_AUTH BASIC_USER INSECURE_HTTP PHPV)
 load_conf() {
     [[ -f $CONF_FILE ]] || return 0
     INSTALLED=yes
@@ -402,7 +423,8 @@ check_paths() {
         if [[ -e $LOGROTATE ]] && ! has_marker "$LOGROTATE"; then die "$LOGROTATE er ikke laget av dette skriptet"; fi
         return 0
     fi
-    for p in "$APP_DIR" "$APP_DIR.new" "$DATA_DIR" "$LOG_DIR" "$CONF_DIR" "$LOGROTATE" "$BACKUP_UNIT" "$BACKUP_TIMER"; do
+    for p in "$APP_DIR" "$APP_DIR.new" "$DATA_DIR" "$LOG_DIR" "$CONF_DIR" "$LOGROTATE" "$BACKUP_UNIT" "$BACKUP_TIMER" \
+             "$CERT_DIR" "$CERT_UNIT" "$CERT_TIMER"; do
         [[ -e $p ]] && die "$p finnes allerede, men ingen NaaS Utleie-installasjon er registrert. Flytt/fjern den først."
     done
     id "$APP_USER" >/dev/null 2>&1 && die "systembrukeren $APP_USER finnes allerede (ikke laget av dette skriptet)"
@@ -416,6 +438,9 @@ check_tools() {
     command -v curl >/dev/null || { PKGS+=(curl); plan "installere curl"; }
     if [[ $TLS == letsencrypt ]] && ! command -v certbot >/dev/null; then
         PKGS+=(certbot); plan "installere certbot"
+    fi
+    if uses_dns01 && ! command -v dig >/dev/null; then
+        PKGS+=(bind9-dnsutils); plan "installere bind9-dnsutils (dig, for å se når DNS er oppdatert)"
     fi
     return 0
 }
@@ -442,6 +467,14 @@ configure() {
         if [[ $TLS == custom && -z ${SET[CERT]+x} ]]; then
             ask CERT "Sti til sertifikat (fullchain, PEM)" "$CERT"
             ask KEY  "Sti til privat nøkkel (PEM)" "$KEY"
+        fi
+        if [[ $TLS == letsencrypt && -z ${SET[DNS_PROVIDER]+x} ]]; then
+            echo "  Let's Encrypt må bekrefte at du eier domenet:"
+            echo "    http       – port 80 må være åpen fra internett"
+            echo "    cloudflare – via DNS hos Cloudflare, ingen åpne porter kreves"
+            echo "    domeneshop – via DNS hos Domeneshop, ingen åpne porter kreves"
+            ask_choice DNS_PROVIDER "Bekreft via" "${DNS_PROVIDER/none/http}" http cloudflare domeneshop
+            DNS_PROVIDER=${DNS_PROVIDER/http/none}
         fi
         if [[ $TLS == letsencrypt && -z ${SET[EMAIL]+x} ]]; then ask EMAIL "E-post til Let's Encrypt (tom = ingen)" "$EMAIL"; fi
 
@@ -473,6 +506,12 @@ validate() {
     [[ -n $DOMAIN ]]                 || die "domene mangler (--domain)"
     valid_domain "$DOMAIN"           || die "ugyldig domene: $DOMAIN"
     [[ $TLS =~ ^(letsencrypt|custom|none)$ ]]   || die "--tls må være letsencrypt, custom eller none"
+    [[ $DNS_PROVIDER =~ ^(none|cloudflare|domeneshop)$ ]] || die "--dns-provider må være none, cloudflare eller domeneshop"
+    if [[ $TLS != letsencrypt ]]; then
+        [[ -z ${SET[DNS_PROVIDER]+x} || $DNS_PROVIDER == none ]] || die "--dns-provider gjelder bare --tls letsencrypt"
+        DNS_PROVIDER=none
+    fi
+    [[ -z $DNS_CREDS_FILE || $DNS_PROVIDER != none ]] || die "--dns-credentials krever --dns-provider cloudflare eller domeneshop"
     [[ $PROXY =~ ^(none|cloudflare|other)$ ]]   || die "--proxy må være none, cloudflare eller other"
     valid_cidr_list "$SITE_ALLOW"      || die "ugyldig IP-liste (site-allow): $SITE_ALLOW"
     valid_cidr_list "$TRUSTED_PROXIES" || die "ugyldig IP-liste (trusted-proxies): $TRUSTED_PROXIES"
@@ -499,8 +538,8 @@ validate() {
         warn "innloggingssiden er åpen mot hele internett (appen har egen innlogging og sperre etter 5 feil). Vurder --site-allow eller --basic-auth."
     fi
     if [[ -n $ADMIN_EMAIL && ! $ADMIN_EMAIL =~ ^[^[:space:]@]+@[^[:space:]@]+\.[^[:space:]@]+$ ]]; then die "ugyldig e-post: $ADMIN_EMAIL"; fi
-    if [[ $PROXY == cloudflare && $TLS == letsencrypt ]]; then
-        warn "Let's Encrypt bak Cloudflare kan feile («Always Use HTTPS»). Anbefalt: Cloudflare Origin Certificate med --tls custom og SSL-modus Full (strict)."
+    if [[ $PROXY == cloudflare && $TLS == letsencrypt && $DNS_PROVIDER == none ]]; then
+        warn "Let's Encrypt bak Cloudflare kan feile («Always Use HTTPS»). Anbefalt: --dns-provider cloudflare, eller Cloudflare Origin Certificate med --tls custom, og SSL-modus Full (strict)."
     fi
     if [[ $PROXY == cloudflare && $TLS == none ]]; then
         warn "trafikken mellom Cloudflare og serveren blir ukryptert (Cloudflare «Flexible»). Tryggere: Origin Certificate med --tls custom."
@@ -509,6 +548,76 @@ validate() {
         warn "uten origin-lås kan serveren nås direkte utenom proxyen"
     fi
     return 0
+}
+
+# ---------- DNS-01 ----------
+uses_dns01() { [[ $TLS == letsencrypt && $DNS_PROVIDER != none ]]; }
+dns_keys() {
+    case $DNS_PROVIDER in
+        cloudflare) echo CLOUDFLARE_API_TOKEN ;;
+        domeneshop) echo DOMENESHOP_TOKEN DOMENESHOP_SECRET ;;
+    esac
+}
+dns_creds_from() { # leser nøklene til valgt leverandør fra en fil → $DNS_CREDS. Leses som data, ikke 'source'
+    local key line v out=""
+    for key in $(dns_keys); do
+        v=""
+        while IFS= read -r line || [[ -n $line ]]; do
+            line=${line%$'\r'}
+            [[ $line =~ ^[[:space:]]*$key[[:space:]]*=[[:space:]]*(.*[^[:space:]])[[:space:]]*$ ]] && v=${BASH_REMATCH[1]}
+        done <"$1"
+        v=${v#[\"\']}; v=${v%[\"\']}
+        [[ $v =~ ^[[:graph:]]+$ ]] || return 1
+        out+="$key=$v"$'\n'
+    done
+    DNS_CREDS=$out
+}
+dns_credentials() { # endrer ingenting – nøkkelen lagres først når planen er bekreftet
+    uses_dns01 || return 0
+    step "DNS-nøkkel ($DNS_PROVIDER)"
+    local saved=no key v
+    if [[ -n $DNS_CREDS_FILE ]]; then
+        [[ -r $DNS_CREDS_FILE ]] || die "finner ikke $DNS_CREDS_FILE"
+        dns_creds_from "$DNS_CREDS_FILE" || die "$DNS_CREDS_FILE må inneholde: $(dns_keys) (én per linje, NAVN=verdi)"
+        DNS_CREDS_NEW=yes
+    else
+        [[ -f $DNS_CONF ]] && dns_creds_from "$DNS_CONF" && saved=yes
+        if [[ $saved == no || $RECONFIGURE == yes ]] && interactive; then
+            case $DNS_PROVIDER in
+                cloudflare)
+                    info "Lag et API-token på https://dash.cloudflare.com/profile/api-tokens"
+                    info "med malen «Edit zone DNS», og begrens det til sonen domenet ligger i." ;;
+                domeneshop)
+                    info "Lag token og secret på https://www.domeneshop.no/admin?view=api"
+                    info "Nøkkelen kan endre DNS for alle domenene på kontoen, så del den ikke." ;;
+            esac
+            local out="" keep=""
+            [[ $saved == yes ]] && keep=" (tom = behold lagret)"
+            for key in $(dns_keys); do
+                while true; do
+                    read -rsp "  $key$keep: " v || die "avbrutt"; echo
+                    [[ -z $v && $saved == yes && -z $out ]] && break 2      # behold lagret nøkkel
+                    [[ $v =~ ^[[:graph:]]+$ ]] && break
+                    echo "    Må fylles ut, uten mellomrom."
+                done
+                out+="$key=$v"$'\n'; keep=""
+            done
+            if [[ -n $v ]]; then DNS_CREDS=$out; DNS_CREDS_NEW=yes; fi
+        elif [[ $saved == no ]]; then
+            die "API-nøkkel for $DNS_PROVIDER mangler – oppgi --dns-credentials FIL"
+        fi
+    fi
+
+    # Test mot API-et (kun lesing). Hoppes over ved vanlig oppdatering, så den ikke er avhengig av API-et.
+    if [[ $DNS_CREDS_NEW == no && -f $CERT_DIR/config/live/$DOMAIN/fullchain.pem ]]; then ok "bruker lagret nøkkel"; return 0; fi
+    if ! command -v python3 >/dev/null; then info "nøkkelen testes når sertifikatet hentes (python3 er ikke installert ennå)"; return 0; fi
+    local zone
+    if zone=$(NAAS_DNS_PROVIDER=$DNS_PROVIDER python3 "$SRC_DIR/bin/dns-hook.py" check "$DOMAIN" 2>&1 <<<"$DNS_CREDS"); then
+        ok "nøkkelen virker og har tilgang til $zone"
+    else
+        die "$zone
+      Ingenting er endret. Rett nøkkelen eller tilgangen og kjør på nytt$([[ $DNS_CREDS_NEW == no ]] && echo " med --reconfigure")."
+    fi
 }
 
 resolve_proxy_ips() {
@@ -534,7 +643,7 @@ resolve_proxy_ips() {
 show_plan() {
     step "Plan"
     case $TLS in
-        letsencrypt) info "SSL        : Let's Encrypt (fornyes automatisk)" ;;
+        letsencrypt) info "SSL        : Let's Encrypt via $([[ $DNS_PROVIDER == none ]] && echo "HTTP på port 80" || echo "DNS hos $DNS_PROVIDER") (fornyes automatisk)" ;;
         custom)      info "SSL        : eget sertifikat $CERT" ;;
         none)        info "SSL        : ingen på serveren (kun port 80)" ;;
     esac
@@ -557,7 +666,12 @@ show_plan() {
         plan "oppdatere koden i $APP_DIR (database og passord beholdes)"
     fi
     plan "skrive PHP-FPM-pool for PHP ${PHPV:-(ny)} og gjøre graceful reload (andre pooler kjører videre)"
-    if [[ $TLS == letsencrypt && ! -f /etc/letsencrypt/live/$DOMAIN/fullchain.pem ]]; then
+    if uses_dns01; then
+        id "$CERT_USER" >/dev/null 2>&1 || plan "opprette systembruker $CERT_USER (ingen innlogging, henter og fornyer sertifikatet uten root)"
+        [[ $DNS_CREDS_NEW == yes ]] && plan "lagre DNS-nøkkelen i $DNS_CONF (kun lesbar for root)"
+        [[ -f $CERT_DIR/config/live/$DOMAIN/fullchain.pem ]] || plan "hente Let's Encrypt-sertifikat for $DOMAIN via DNS (midlertidig TXT-oppføring _acme-challenge.$DOMAIN)"
+        plan "skrive $CERT_TIMER (sjekker fornyelse to ganger i døgnet)"
+    elif [[ $TLS == letsencrypt && ! -f /etc/letsencrypt/live/$DOMAIN/fullchain.pem ]]; then
         plan "hente Let's Encrypt-sertifikat for $DOMAIN (certbot --webroot, rører ikke andre sertifikater)"
     fi
     plan "skrive $NGINX_SITE, teste med nginx -t og gjøre graceful reload (rulles tilbake ved feil)"
@@ -621,7 +735,7 @@ deploy_code() {
     rm -rf "$new" "$old"
     install -d -o root -g root -m 755 "$new" "$new/bin" "$new/lib" "$new/lang" "$new/pages"
     for f in "${APP_FILES[@]}"; do install -o root -g root -m 644 "$SRC_DIR/$f" "$new/$f"; done
-    chmod 755 "$new/bin/backup.sh"
+    chmod 755 "$new/bin/backup.sh" "$new/bin/cert.sh"
     # Vises under Admin → Systemstatus
     if [[ -d $SRC_DIR/.git ]] && command -v git >/dev/null; then
         git -C "$SRC_DIR" log -1 --format='%h %cs' >"$new/VERSION" 2>/dev/null || rm -f "$new/VERSION"
@@ -835,6 +949,52 @@ write_nginx() { # write_nginx full|bootstrap
     return 0
 }
 
+write_root_file() { # write_root_file FIL – innhold fra stdin, 600 root
+    local tmp; tmp=$(mktemp "$CONF_DIR/.tmp.XXXXXX")
+    cat >"$tmp"; chmod 600 "$tmp"; mv "$tmp" "$1"
+}
+
+setup_dns01() {
+    local since
+    SSL_CERT=$CERT_DIR/config/live/$DOMAIN/fullchain.pem
+    SSL_KEY=$CERT_DIR/config/live/$DOMAIN/privkey.pem
+    if ! id "$CERT_USER" >/dev/null 2>&1; then
+        useradd --system --user-group --no-create-home --home-dir "$CERT_DIR" --shell /usr/sbin/nologin "$CERT_USER"
+        ok "systembruker $CERT_USER"
+    fi
+    printf '%s\n' "NAAS_DOMAIN=$DOMAIN" "NAAS_EMAIL=$EMAIL" "NAAS_DNS_PROVIDER=$DNS_PROVIDER" | write_root_file "$CERT_ENV"
+    install -o root -g root -m 644 "$SRC_DIR/deploy/naasutleie-cert.service" "$CERT_UNIT"
+    install -o root -g root -m 644 "$SRC_DIR/deploy/naasutleie-cert.timer" "$CERT_TIMER"
+    systemctl daemon-reload
+
+    # Første henting går gjennom samme tjeneste som fornyelsen, så den er prøvd fra dag én
+    [[ -f $SSL_CERT ]] || info "henter sertifikat for $DOMAIN via $DNS_PROVIDER (tar normalt noen minutter, DNS må oppdateres)…"
+    since=$(date '+%Y-%m-%d %H:%M:%S')
+    if ! systemctl start naasutleie-cert.service; then
+        journalctl -u naasutleie-cert.service --since "$since" --no-pager -o cat 2>/dev/null | tail -n 30 | sed 's/^/    /' || true
+        if [[ -f $SSL_CERT ]]; then
+            warn "kunne ikke sjekke fornyelse av sertifikatet nå – det gamle brukes videre. Se: journalctl -u naasutleie-cert"
+        else
+            die "fikk ikke hentet sertifikat for $DOMAIN via $DNS_PROVIDER. Rett feilen over og kjør skriptet på nytt."
+        fi
+    fi
+    [[ -f $SSL_CERT ]] || die "certbot fullførte, men $SSL_CERT finnes ikke"
+    systemctl enable --quiet --now naasutleie-cert.timer
+    ok "sertifikat fra Let's Encrypt, gyldig til $(date -d "$(openssl x509 -in "$SSL_CERT" -noout -enddate | cut -d= -f2)" +%F) (fornyes automatisk)"
+    if [[ -d /etc/letsencrypt/live/$DOMAIN ]]; then
+        info "Det gamle sertifikatet fra HTTP-metoden kan fjernes: sudo certbot delete --cert-name $DOMAIN"
+    fi
+}
+
+remove_dns01() { # fjerner timer og DNS-nøkkel når metoden ikke lenger brukes
+    if has_marker "$CERT_TIMER"; then
+        systemctl disable --quiet --now naasutleie-cert.timer 2>/dev/null || true
+        rm -f "$CERT_TIMER" "$CERT_UNIT"; systemctl daemon-reload
+        ok "sertifikat-timer fjernet"
+    fi
+    rm -f "$DNS_CONF" "$CERT_ENV"
+}
+
 setup_tls() {
     step "SSL"
     case $TLS in
@@ -843,17 +1003,22 @@ setup_tls() {
         custom)
             SSL_CERT=$CERT SSL_KEY=$KEY; ok "eget sertifikat $CERT"; return 0 ;;
     esac
+    if uses_dns01; then setup_dns01; return 0; fi
     SSL_CERT=/etc/letsencrypt/live/$DOMAIN/fullchain.pem
     SSL_KEY=/etc/letsencrypt/live/$DOMAIN/privkey.pem
     if [[ -f $SSL_CERT ]]; then ok "Let's Encrypt-sertifikat finnes for $DOMAIN"; return 0; fi
+    local before=""; [[ -f $NGINX_SITE ]] && { before=$(mktemp); cp -a "$NGINX_SITE" "$before"; }
     write_nginx bootstrap
     local mail=(--register-unsafely-without-email); [[ -n $EMAIL ]] && mail=(--email "$EMAIL")
     info "henter sertifikat for $DOMAIN (DNS må peke hit og port 80 være åpen inn)…"
     if ! certbot certonly --webroot -w "$ACME_DIR" -d "$DOMAIN" --cert-name "$DOMAIN" "${mail[@]}" \
             --agree-tos --non-interactive --keep-until-expiring --deploy-hook "systemctl reload nginx"; then
-        if [[ $INSTALLED == no ]]; then rm -f "$NGINX_LINK" "$NGINX_SITE"; nginx -t >/dev/null 2>&1 && systemctl reload nginx || true; fi
-        die "certbot feilet. Sjekk DNS for $DOMAIN og at port 80 er åpen inn. (Alternativ: --tls custom)"
+        # Legg tilbake siden slik den var (eller fjern den ved første installasjon)
+        if [[ -n $before ]]; then mv "$before" "$NGINX_SITE"; else rm -f "$NGINX_LINK" "$NGINX_SITE"; fi
+        nginx -t >/dev/null 2>&1 && systemctl reload nginx || true
+        die "certbot feilet. Sjekk DNS for $DOMAIN og at port 80 er åpen inn. (Uten port 80: --dns-provider cloudflare eller domeneshop)"
     fi
+    [[ -n $before ]] && rm -f "$before"
     [[ -f $SSL_CERT ]] || die "certbot fullførte, men $SSL_CERT finnes ikke"
     ok "sertifikat hentet (fornyes automatisk av certbot)"
 }
@@ -988,16 +1153,23 @@ uninstall() {
         rm -f "$BACKUP_TIMER" "$BACKUP_UNIT"; systemctl daemon-reload
         ok "backup-timer fjernet"
     fi
+    remove_dns01
     rm -rf "$APP_DIR" "$CONF_DIR"
     ok "kode og lagrede valg fjernet"
     if [[ $PURGE == yes ]]; then
-        rm -rf "$DATA_DIR" "$LOG_DIR"
+        rm -rf "$DATA_DIR" "$LOG_DIR" "$CERT_DIR"
         userdel "$APP_USER" 2>/dev/null || true
+        userdel "$CERT_USER" 2>/dev/null || true
         ok "database, logger og systembruker slettet"
     else
         ok "database beholdt i $DATA_DIR (slett med --uninstall --purge)"
     fi
-    [[ $TLS == letsencrypt ]] && info "Let's Encrypt-sertifikatet er beholdt. Fjern med: sudo certbot delete --cert-name $DOMAIN"
+    if uses_dns01; then
+        [[ $PURGE == yes ]] || info "Let's Encrypt-sertifikatet er beholdt i $CERT_DIR."
+        info "DNS-nøkkelen er slettet fra serveren. Slett den også hos $DNS_PROVIDER hvis den ikke brukes andre steder."
+    elif [[ $TLS == letsencrypt ]]; then
+        info "Let's Encrypt-sertifikatet er beholdt. Fjern med: sudo certbot delete --cert-name $DOMAIN"
+    fi
     return 0
 }
 
@@ -1017,6 +1189,7 @@ main() {
     check_php
     check_paths
     check_tools
+    dns_credentials
     resolve_proxy_ips
     show_plan
 
@@ -1026,6 +1199,7 @@ main() {
     echo
     confirm "Utføre planen?" || die "avbrutt – ingenting er endret"
     save_conf   # registrer installasjonen før første endring, så en ny kjøring kan fullføre etter en feil
+    if uses_dns01; then write_root_file "$DNS_CONF" <<<"# $MARKER"$'\n'"$DNS_CREDS"; fi
 
     # 2. Endringer
     install_packages
@@ -1038,6 +1212,7 @@ main() {
     step "nginx"
     write_nginx full
     ok "$NGINX_SITE skrevet, testet og lastet (graceful reload)"
+    uses_dns01 || remove_dns01
     setup_first_admin
     setup_backup
     save_conf

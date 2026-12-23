@@ -38,7 +38,8 @@ Teknisk er det laget på samme måte som UniFi Spec: ren PHP med SQLite, ingen C
 | `app.js`, `theme.js`, `style.css` | Frontend |
 | `bin/user.php` | Oppretter bruker eller setter nytt passord fra kommandolinjen |
 | `bin/backup.sh` | Sikkerhetskopi av databasen (kjøres nattlig av systemd) |
-| `deploy/` | Maler for PHP-FPM-pool, logrotate og backup-timer. nginx-konfigen genereres av `install.sh`. |
+| `bin/cert.sh`, `bin/dns-hook.py` | Let's Encrypt via DNS hos Cloudflare eller Domeneshop (kjøres av systemd) |
+| `deploy/` | Maler for PHP-FPM-pool, logrotate, backup-timer og sertifikat-timer. nginx-konfigen genereres av `install.sh`. |
 | `docs/` | [Krav](docs/krav.md) og [datamodell](docs/datamodell.md) |
 
 ---
@@ -160,7 +161,7 @@ CSV med semikolon og UTF-8, som åpnes riktig i norsk Excel: kundeliste, utstyr 
 - **nginx installert fra apt** (`sudo apt install nginx`)
 - Et **DNS-navn** for siden
 
-Skriptet installerer selv det som mangler, med `apt --no-upgrade`: `php-fpm` (8.1+), `php-sqlite3`, `sqlite3`, `curl` og eventuelt `certbot`. Pakker som allerede er installert, oppgraderes aldri.
+Skriptet installerer selv det som mangler, med `apt --no-upgrade`: `php-fpm` (8.1+), `php-sqlite3`, `sqlite3`, `curl` og eventuelt `certbot` og `bind9-dnsutils`. Pakker som allerede er installert, oppgraderes aldri.
 
 ---
 
@@ -179,7 +180,7 @@ sudo ./install.sh
 Skriptet spør om:
 
 - domene
-- SSL: Let's Encrypt, eget sertifikat (f.eks. Cloudflare Origin Certificate) eller ingen (bak proxy)
+- SSL: Let's Encrypt (via port 80, eller via DNS hos Cloudflare eller Domeneshop), eget sertifikat (f.eks. Cloudflare Origin Certificate) eller ingen (bak proxy)
 - proxy foran serveren: ingen, Cloudflare eller annen
 - IP-begrensning for nettstedet (anbefalt: kontor og VPN)
 - om det skal være basic auth i nginx i tillegg til appens egen innlogging
@@ -195,6 +196,44 @@ sudo ./install.sh --yes --domain naas.firma.no --tls letsencrypt --email drift@f
 ```
 
 Passord som ikke oppgis, genereres og vises én gang.
+
+### Let's Encrypt uten åpen port 80 (DNS-01)
+
+Kan ikke serveren nås på port 80 fra internett, kan Let's Encrypt bekrefte domenet via DNS i stedet. Ingen porter må være åpne inn. Det støttes når domenet har DNS hos **Cloudflare** eller **Domeneshop**.
+
+1. Lag en API-nøkkel:
+   - **Cloudflare:** et [API-token](https://dash.cloudflare.com/profile/api-tokens) med malen «Edit zone DNS», begrenset til den ene sonen.
+   - **Domeneshop:** token og secret på [API-siden](https://www.domeneshop.no/admin?view=api).
+2. Kjør skriptet. Det spør om nøkkelen og tester den før noe endres:
+
+```bash
+sudo ./install.sh --domain naas.firma.no --dns-provider domeneshop     # eller cloudflare
+```
+
+Uten spørsmål legges nøkkelen i en fil, så den ikke havner i kommandohistorikken. Slett filen etterpå:
+
+```
+CLOUDFLARE_API_TOKEN=…          # Cloudflare
+
+DOMENESHOP_TOKEN=…              # Domeneshop
+DOMENESHOP_SECRET=…
+```
+
+```bash
+sudo ./install.sh --yes --domain naas.firma.no --dns-provider cloudflare \
+     --dns-credentials ./dns-nokkel.txt --admin-email ola@firma.no
+```
+
+Slik er nøkkelen beskyttet:
+
+- certbot kjører som systembrukeren `naasutleie-cert`, ikke som root. Webappen kjører som en annen bruker og har ikke tilgang til nøkkelen.
+- Nøkkelen ligger i `/etc/naasutleie/dns.conf`, som bare root kan lese. systemd gir sertifikattjenesten en kopi mens den kjører.
+- Bare omlastingen av nginx etter fornyelse kjører som root.
+- En Domeneshop-nøkkel kan endre DNS for alle domenene på kontoen. Et Cloudflare-token kan begrenses til én sone.
+
+Fornyelse sjekkes to ganger i døgnet av `naasutleie-cert.timer`.
+
+**Bytte metode på en server som alt er installert:** kjør `sudo ./install.sh --dns-provider domeneshop` (eller `cloudflare`). Det virker også om du i dag bruker eget sertifikat, for eksempel fra `acme.sh`. Fjern den gamle fornyelsen etterpå, så nøkkelen ikke blir liggende der (`acme.sh --uninstall`, og slett `~/.acme.sh`). `--dns-provider none` går tilbake til port 80.
 
 ### Hva skriptet gjør
 
@@ -220,6 +259,8 @@ Lagrede valg brukes på nytt. Databasen migreres automatisk ved første forespø
 | `sudo ./install.sh --reconfigure` | Endre domene, SSL, proxy eller tilgang |
 | `sudo ./install.sh --reset-passwords --admin-email ola@firma.no` | Nytt passord for en admin |
 | `sudo -u naasutleie php /var/www/naasutleie/bin/user.php --email ADRESSE --role tekniker` | Opprett bruker fra kommandolinjen |
+| `systemctl list-timers naasutleie-cert.timer` | Neste sjekk av sertifikatet (DNS-01) |
+| `journalctl -u naasutleie-cert` | Logg fra henting og fornyelse av sertifikatet (DNS-01) |
 | `sudo systemctl start naasutleie-backup` | Ta sikkerhetskopi nå |
 | `sudo ./install.sh --uninstall` | Fjern appen (database beholdes) |
 | `sudo ./install.sh --uninstall --purge` | Fjern alt, også database og systembruker |

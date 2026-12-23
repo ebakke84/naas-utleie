@@ -1,0 +1,25 @@
+# Administreres av NaaS Utleie install.sh – endringer overskrives
+[Unit]
+Description=NaaS Utleie – Let's Encrypt-sertifikat med DNS-01
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=naasutleie-cert
+Group=naasutleie-cert
+EnvironmentFile=/etc/naasutleie/cert.env
+Environment=HOME=/var/lib/naasutleie-cert
+# DNS-nøkkelen eies av root (600). systemd gir bare denne tjenesten en kopi mens den kjører.
+LoadCredential=dns:/etc/naasutleie/dns.conf
+StateDirectory=naasutleie-cert
+StateDirectoryMode=0700
+ExecStart=/var/www/naasutleie/bin/cert.sh
+# «+»: kun denne linjen kjører som root, og bare når sertifikatet er nytt
+ExecStartPost=+/bin/sh -c 'if [ -e /var/lib/naasutleie-cert/reload-nginx ]; then systemctl try-reload-or-restart nginx && rm -f /var/lib/naasutleie-cert/reload-nginx; fi'
+TimeoutStartSec=30min
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
