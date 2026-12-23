@@ -15,7 +15,7 @@ Internt verktøy for MSP-en som holder oversikt over utleid NaaS-utstyr: brannmu
 
 Teknisk er det laget på samme måte som UniFi Spec: ren PHP med SQLite, ingen Composer, npm eller rammeverk, og ett installasjonsskript for nginx og PHP-FPM.
 
-**Kom i gang:** `git clone … && cd naas-utleie && sudo ./install.sh --check && sudo ./install.sh`. Se [Installasjon](#installasjon).
+**Kom i gang:** `sudo apt update && sudo apt install -y nginx git`, deretter `git clone https://github.com/ebakke84/naas-utleie && cd naas-utleie && sudo ./install.sh --check && sudo ./install.sh`. Se [Installasjon](#installasjon).
 
 ---
 
@@ -166,12 +166,11 @@ Skriptet installerer selv det som mangler, med `apt --no-upgrade`: `php-fpm` (8.
 
 ## Installasjon
 
-Repoet er privat, så serveren må logge inn mot GitHub. Enklest er GitHub CLI:
+Fungerer på en helt tom server. Kjør som vanlig bruker med sudo:
 
 ```bash
-sudo apt update && sudo apt install -y nginx git gh
-gh auth login                                  # følg instruksjonene, velg HTTPS
-gh repo clone ebakke84/naas-utleie ~/naas-utleie
+sudo apt update && sudo apt install -y nginx git
+git clone https://github.com/ebakke84/naas-utleie ~/naas-utleie
 cd ~/naas-utleie
 sudo ./install.sh --check     # anbefalt først: kontroller + plan, endrer ingenting
 sudo ./install.sh
@@ -238,17 +237,19 @@ Lagrede valg brukes på nytt. Databasen migreres automatisk ved første forespø
 systemctl list-timers naasutleie-backup.timer   # neste kjøring
 sudo systemctl start naasutleie-backup          # ta backup nå
 journalctl -u naasutleie-backup                 # logg / feil
-cat /var/log/naasutleie/backup.log              # resultat per kjøring (vises også i Admin)
-ls -lh /var/lib/naasutleie/backup/
+sudo cat /var/log/naasutleie/backup.log         # resultat per kjøring (vises også i Admin)
+sudo ls -lh /var/lib/naasutleie/backup/
 ```
 
 **Viktig:** backupen ligger på samme server. Kopier mappen jevnlig til et annet sted (NAS, annen server eller objektlagring), for eksempel med rsync.
 
 ### Gjenopprette fra sikkerhetskopi
 
+Backupmappen kan bare leses av appbrukeren, så bruk hele stien til filen (ikke `cd`). Finn filnavnet og sett det inn i andre linje:
+
 ```bash
-cd /var/lib/naasutleie/backup
-sudo -u naasutleie sh -c 'gunzip -c naasutleie-YYYYMMDD-HHMMSS.sqlite.gz > /var/lib/naasutleie/restore.sqlite'
+sudo ls -lh /var/lib/naasutleie/backup/
+sudo -u naasutleie sh -c 'gunzip -c /var/lib/naasutleie/backup/naasutleie-YYYYMMDD-HHMMSS.sqlite.gz > /var/lib/naasutleie/restore.sqlite'
 sudo -u naasutleie sqlite3 /var/lib/naasutleie/naasutleie.sqlite ".restore '/var/lib/naasutleie/restore.sqlite'"
 sudo rm /var/lib/naasutleie/restore.sqlite
 ```
