@@ -169,6 +169,10 @@ details.card[open] > summary { margin-bottom:10px; }
 
 /* Retur og levetid */
 .warnnum { color:var(--wn); font-weight:650; }
+.tile .good { color:var(--up); }
+.tile .bad { color:var(--dn); }
+.logtext { overflow-wrap:anywhere; }
+.logtext pre { white-space:pre-wrap; margin:6px 0 0; }
 .bars { display:grid; gap:4px; }
 .barrow { display:grid; grid-template-columns:72px 1fr 44px; gap:10px; align-items:center; padding:3px 6px; border-radius:6px; color:var(--fg); }
 .barrow:hover { background:var(--hov); text-decoration:none; }
@@ -178,7 +182,7 @@ details.card[open] > summary { margin-bottom:10px; }
 .barrow .fill { display:block; height:100%; background:var(--blue); border-radius:999px; }
 .barrow.hit .fill { background:var(--wn); }
 .barrow.hit .lbl { color:var(--fg); font-weight:600; }
-.cardhead .seg { flex-wrap:wrap; }
+.cardhead .seg, .bar .seg { flex-wrap:wrap; }
 .linkrow { display:flex; flex-wrap:wrap; gap:6px 14px; }
 .fill.w0 { width:0%; }
 .fill.w5 { width:5%; }
@@ -211,6 +215,8 @@ details.card[open] > summary { margin-bottom:10px; }
   .top { flex-wrap:wrap; }
   .top .grow { flex-basis:calc(100% - 52px); }
   .top form.search { order:5; flex-basis:100%; }
+  .top nav.seg { flex:1 1 100%; }
+  .top nav.seg a { flex:1 1 auto; text-align:center; padding:6px 4px; }
   .adminbar { flex-direction:column; align-items:stretch; }
   .sku { white-space:normal; }
 }

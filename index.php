@@ -5,6 +5,7 @@ require __DIR__ . '/lib/core.php';
 require __DIR__ . '/lib/devices.php';
 require __DIR__ . '/lib/returns.php';
 require __DIR__ . '/lib/additions.php';
+require __DIR__ . '/lib/system.php';
 
 // Side => minste rolle som kreves
 const PAGES = [
@@ -38,6 +39,7 @@ const PAGES = [
     'brukere'    => 'admin',
     'import'     => 'admin',
     'logg'       => 'admin',
+    'system'     => 'admin',
 ];
 
 $p = get('p', 'oversikt');

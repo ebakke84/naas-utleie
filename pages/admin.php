@@ -18,6 +18,7 @@ $counts = [
     'modeller' => (int)qv('SELECT COUNT(*) FROM models WHERE active = 1'),
     'logg' => (int)qv('SELECT COUNT(*) FROM audit'),
 ];
+$backup = backup_status()['state'];
 page_head(t('Admin'), 'admin');
 ?>
 <div class="tiles">
@@ -25,6 +26,7 @@ page_head(t('Admin'), 'admin');
   <a class="tile" href="<?= h(url('brukere')) ?>"><b><?= $counts['brukere'] ?></b><span><?= t('Brukere →') ?></span></a>
   <a class="tile" href="<?= h(url('import')) ?>"><b>CSV</b><span><?= t('Importer kunder, siter og utstyr →') ?></span></a>
   <a class="tile" href="<?= h(url('logg')) ?>"><b><?= $counts['logg'] ?></b><span><?= t('Hendelser i revisjonsloggen →') ?></span></a>
+  <a class="tile" href="<?= h(url('system')) ?>"><b class="<?= backup_class($backup) ?>"><?= h(tv(BACKUP_STATES, $backup)) ?></b><span><?= t('Backup, systemstatus og logger →') ?></span></a>
 </div>
 <form class="card" method="post" action="<?= h(url('admin')) ?>">
   <h2><?= t('Innstillinger') ?></h2>
