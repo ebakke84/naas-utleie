@@ -315,8 +315,9 @@ $(sed 's/^/      /' <<<"$hits")"
     if [[ -e $HTPASSWD && $INSTALLED == no ]]; then die "$HTPASSWD finnes allerede (ikke fra dette skriptet)"; fi
     ok "nginx-filene til NaaS Utleie er ledige eller våre egne"
 
-    if [[ $TLS != none ]] && ! grep -qE 'listen[^;]*443[^;]*default_server' <<<"$others"; then
-        warn "ingen annen server er default_server på 443 – HTTPS-forespørsler med ukjent vertsnavn kan havne på NaaS Utleie"
+    # Uten kommentarer: default-siten til Ubuntu har «# listen 443 ssl default_server;»
+    if [[ $TLS != none ]] && ! grep -qE 'listen[^;]*443[^;]*default_server' <<<"$(sed 's/#.*//' <<<"$others")"; then
+        warn "ingen annen server er default_server på 443 – HTTPS-forespørsler med ukjent vertsnavn kan havne på NaaS Utleie (ufarlig hvis dette er eneste nettsted)"
     fi
     return 0
 }
