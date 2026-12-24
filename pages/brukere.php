@@ -18,7 +18,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($err) { flash($err, 'err'); redirect(url('brukere', $id ? ['id' => $id] : [])); }
     if ($old) {
         exec_sql('UPDATE users SET name=?, email=?, role=?, active=? WHERE id=?', [$f['name'], $f['email'], $f['role'], $f['active'], $id]);
-        if ($pw !== '') exec_sql('UPDATE users SET pw_hash = ? WHERE id = ?', [password_hash($pw, PASSWORD_DEFAULT), $id]);
+        if ($pw !== '') {
+            exec_sql('UPDATE users SET pw_hash = ? WHERE id = ?', [$hash = password_hash($pw, PASSWORD_DEFAULT), $id]);
+            if ($id === (int)$me['id']) session_keep($hash);
+        }
         audit('endre', 'bruker', $id, 'Endret bruker ' . $f['email'] . ($pw !== '' ? ' (nytt passord)' : ''), $old, $f);
     } else {
         exec_sql('INSERT INTO users(name, email, role, active, pw_hash) VALUES(?,?,?,?,?)', [$f['name'], $f['email'], $f['role'], $f['active'], password_hash($pw, PASSWORD_DEFAULT)]);

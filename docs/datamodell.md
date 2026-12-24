@@ -23,8 +23,8 @@ customers 1 ─── n sites 1 ─── n placements n ─── 1 devices n �
 | `returns` | `device_id`, `customer_id`, `site_id`, `opened_date`, `reason`, `condition`, `stage` (kontroll/leverandor/lukket), `rma_number`, `vendor`, `sent_date`, `closed_date`, `outcome`, `replaced_by`, `vendor_replacement`, `notes` | Retursak. Maks én åpen sak per enhet. `replaced_by` er enheten som ble satt inn hos kunden ved bytte, `vendor_replacement` er enheten leverandøren sendte. Databasen håndhever at lukket sak har utfall og åpen sak ikke har det |
 | `users` | `name`, `email` (unik), `role` (admin/tekniker/les), `pw_hash`, `active`, `last_login`, `lang` | `lang` er brukerens språk (`nb`/`en`), tom = standardspråket fra `settings` |
 | `audit` | `ts`, `user_id`, `user_name`, `action`, `entity`, `entity_id`, `summary`, `details` | Revisjonslogg. `details` er JSON med felt som endret seg (før → etter) |
-| `settings` | `k`, `v` | Tittel, første kundenummer og standardspråk (`default_lang`) |
-| `login_attempts` | `ip`, `ts` | Sperre etter 5 feil per IP per 15 min |
+| `settings` | `k`, `v` | Tittel, første kundenummer og standardspråk (`default_lang`). `dummy_hash` brukes ved innlogging med ukjent e-post |
+| `login_attempts` | `ip`, `email`, `ts` | Sperre i 15 min etter 5 feil per konto fra samme IP, eller 20 totalt per IP eller per konto |
 | `login_log` | `ts`, `ip`, `email`, `user_id`, `result` (ok/feil/sperret) | Vises under Admin → Systemstatus. Slettes etter 90 dager |
 
 ## Status for en enhet

@@ -3,18 +3,18 @@
 if (isset(LANGS[get('lang')])) $_SESSION['lang'] = get('lang');
 $err = '';
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    if (login_blocked()) {
+    if (login_blocked(post('email'))) {
         log_login(post('email'), 'sperret');
         $err = t('For mange feilede forsøk. Vent 15 minutter.');
     } elseif (attempt_login(post('email'), (string)($_POST['password'] ?? ''))) {
-        login_reset();
+        login_reset(post('email'));
         log_login(post('email'), 'ok');
         $to = $_SESSION['after_login'] ?? '';
         unset($_SESSION['after_login']);
         // Bare lokale adresser til index.php (hindrer åpen videresending)
         redirect(preg_match('#^/(index\.php)?(\?[^/\\\\]*)?$#', $to) ? $to : url('oversikt'));
     } else {
-        login_failed();
+        login_failed(post('email'));
         log_login(post('email'), 'feil');
         $err = t('Feil e-post eller passord.');
     }

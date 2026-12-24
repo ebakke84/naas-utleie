@@ -18,9 +18,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     elseif (strlen($new) < 12) flash(t('Nytt passord må ha minst 12 tegn.'), 'err');
     elseif ($new !== (string)($_POST['new2'] ?? '')) flash(t('Passordene er ikke like.'), 'err');
     else {
-        exec_sql('UPDATE users SET pw_hash = ? WHERE id = ?', [password_hash($new, PASSWORD_DEFAULT), $u['id']]);
+        exec_sql('UPDATE users SET pw_hash = ? WHERE id = ?', [$hash = password_hash($new, PASSWORD_DEFAULT), $u['id']]);
+        session_keep($hash);
         audit('endre', 'bruker', (int)$u['id'], 'Byttet eget passord');
-        flash(t('Passordet er byttet.'));
+        flash(t('Passordet er byttet. Andre steder du var logget inn, er logget ut.'));
     }
     redirect(url('profil'));
 }

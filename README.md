@@ -304,8 +304,8 @@ sudo rm /var/lib/naasutleie/restore.sqlite
 | Område | Løsning |
 |---|---|
 | Passord | Lagres som bcrypt-hash (`password_hash`) med eget salt per bruker. Kan ikke dekrypteres. Minst 12 tegn |
-| Innlogging | Sperres etter 5 feil per IP per 15 minutter. nginx har i tillegg rate limiting |
-| Sesjon | Cookie med HttpOnly, Secure og SameSite=Strict. Ny sesjons-ID ved innlogging. Utlogging etter 8 timer uten aktivitet |
+| Innlogging | Sperres i 15 minutter etter 5 feil på samme konto fra samme IP, eller 20 feil totalt fra én IP eller på én konto. nginx har i tillegg rate limiting |
+| Sesjon | Cookie med HttpOnly, Secure og SameSite=Strict. Ny sesjons-ID ved innlogging. Utlogging etter 8 timer uten aktivitet. Nytt passord logger ut alle andre økter |
 | Skjema | CSRF-token på alle POST |
 | Nettleser | Streng Content-Security-Policy (ingen inline-skript), HSTS, X-Frame-Options |
 | Database | Alle spørringer med parametre. Databasen ligger utenfor webroot og kan bare leses av appbrukeren |
