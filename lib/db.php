@@ -285,6 +285,10 @@ CREATE TABLE login_log (
 );
 CREATE INDEX login_log_ts ON login_log(ts);
 SQL,
+        6 => <<<SQL
+-- Feilede forsøk telles per konto i tillegg til per IP. Radene er borte etter LOGIN_WINDOW.
+ALTER TABLE login_attempts ADD COLUMN email TEXT NOT NULL DEFAULT '';
+SQL,
     ];
 }
 

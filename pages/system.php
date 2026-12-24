@@ -66,7 +66,7 @@ page_head(t('Systemstatus'), 'admin');
 <div class="card">
   <div class="cardhead"><h2><?= t('Innlogginger') ?></h2>
     <nav class="seg"><a href="<?= h(url('system', ['vis' => 'innlogging'])) ?>" class="<?= $only ? '' : 'on' ?>"><?= t('Alle') ?></a><a href="<?= h(url('system', ['vis' => 'innlogging', 'kun' => 'feil'])) ?>" class="<?= $only ? 'on' : '' ?>"><?= t('Kun feilede') ?></a></nav></div>
-  <p class="small muted"><?= h(t('Viser de siste %1$d. Slettes etter %2$d dager. Sperret betyr at IP-adressen har hatt for mange feil og må vente 15 minutter.', LOGINS_SHOWN, LOGIN_LOG_DAYS)) ?></p>
+  <p class="small muted"><?= h(t('Viser de siste %1$d. Slettes etter %2$d dager. Sperret betyr at kontoen eller IP-adressen har hatt for mange feil og må vente 15 minutter.', LOGINS_SHOWN, LOGIN_LOG_DAYS)) ?></p>
 <?php if (!$rows): ?><p class="empty"><?= t('Ingen innlogginger er logget ennå.') ?></p><?php else: ?>
   <div class="scroll"><table class="list"><thead><tr><th><?= t('Tid') ?></th><th><?= t('Status') ?></th><th><?= t('Bruker') ?></th><th><?= t('IP-adresse') ?></th></tr></thead><tbody>
 <?php foreach ($rows as $r): ?>

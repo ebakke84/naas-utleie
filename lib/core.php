@@ -12,7 +12,8 @@ require __DIR__ . '/db.php';
 require __DIR__ . '/i18n.php';
 
 const IDLE_SECONDS = 28800;     // logges ut etter 8 t uten aktivitet
-const LOGIN_MAX_FAILS = 5;      // maks 5 feilede innlogginger per IP …
+const LOGIN_MAX_FAILS = 5;      // maks 5 feilede innlogginger på samme konto fra samme IP …
+const LOGIN_MAX_TOTAL = 20;     // … og 20 totalt per IP (mange kontoer) og per konto (mange IP-er) …
 const LOGIN_WINDOW = 900;       // … per 15 min
 const LOGIN_LOG_DAYS = 90;      // innloggingsloggen har IP-adresser og ryddes derfor
 
@@ -90,7 +91,10 @@ function csrf_token(): string {
 }
 function csrf_field(): string { return '<input type="hidden" name="csrf" value="' . h(csrf_token()) . '">'; }
 function csrf_check(): void {
-    if (!hash_equals($_SESSION['csrf'] ?? '', (string)($_POST['csrf'] ?? ''))) {
+    // Uten token i økten finnes det ikke noe gyldig skjema (hash_equals('', '') er sann)
+    $token = (string)($_SESSION['csrf'] ?? '');
+    $sent = $_POST['csrf'] ?? '';
+    if ($token === '' || !is_string($sent) || !hash_equals($token, $sent)) {
         http_response_code(400); exit(t('Ugyldig skjema (CSRF). Last siden på nytt.'));
     }
 }
@@ -101,33 +105,59 @@ function flash(?string $msg = null, string $type = 'ok') {
 
 // ---------- Innlogging og roller ----------
 function client_ip(): string { return (string)($_SERVER['REMOTE_ADDR'] ?? '0'); }
-function login_blocked(): bool {
+/** Bare gyldige adresser lagres, i tilfelle noen skriver passordet i e-postfeltet. */
+function login_email(string $email): string { return filter_var($email, FILTER_VALIDATE_EMAIL) ? strtolower($email) : ''; }
+/** Sperren gjelder kontoen fra denne IP-en, så én person ikke stenger ute alle bak samme kontoradresse. */
+function login_blocked(string $email): bool {
     exec_sql('DELETE FROM login_attempts WHERE ts < ?', [time() - LOGIN_WINDOW]);
-    return (int)qv('SELECT COUNT(*) FROM login_attempts WHERE ip = ?', [client_ip()]) >= LOGIN_MAX_FAILS;
+    $email = login_email($email);
+    return (int)qv('SELECT COUNT(*) FROM login_attempts WHERE ip = ? AND email = ?', [client_ip(), $email]) >= LOGIN_MAX_FAILS
+        || (int)qv('SELECT COUNT(*) FROM login_attempts WHERE ip = ?', [client_ip()]) >= LOGIN_MAX_TOTAL
+        || ($email !== '' && (int)qv('SELECT COUNT(*) FROM login_attempts WHERE email = ?', [$email]) >= LOGIN_MAX_TOTAL);
 }
-function login_failed(): void { exec_sql('INSERT INTO login_attempts(ip, ts) VALUES(?, ?)', [client_ip(), time()]); }
-function login_reset(): void { exec_sql('DELETE FROM login_attempts WHERE ip = ?', [client_ip()]); }
+function login_failed(string $email): void { exec_sql('INSERT INTO login_attempts(ip, email, ts) VALUES(?, ?, ?)', [client_ip(), login_email($email), time()]); }
+/** Nullstiller bare egen konto, så en gyldig innlogging ikke gir nye forsøk mot andres. */
+function login_reset(string $email): void { exec_sql('DELETE FROM login_attempts WHERE ip = ? AND email = ?', [client_ip(), login_email($email)]); }
 
 /** Logg et innloggingsforsøk. $result: ok, feil eller sperret. Vises under Admin → Systemstatus. */
 function log_login(string $email, string $result): void {
-    // Bare gyldige adresser lagres, i tilfelle noen skriver passordet i e-postfeltet
-    $email = filter_var($email, FILTER_VALIDATE_EMAIL) ? strtolower($email) : '';
+    $email = login_email($email);
     // En sperret IP logges én gang per sperreperiode, ellers kan den fylle loggen
     if ($result === 'sperret' && qv("SELECT 1 FROM login_log WHERE ip = ? AND result = 'sperret' AND ts > datetime('now', ?)", [client_ip(), '-' . LOGIN_WINDOW . ' seconds'])) return;
     exec_sql("DELETE FROM login_log WHERE ts < datetime('now', ?)", ['-' . LOGIN_LOG_DAYS . ' days']);
     exec_sql('INSERT INTO login_log(ip, email, user_id, result) VALUES(?, ?, (SELECT id FROM users WHERE email = ?), ?)', [client_ip(), $email, $email, $result]);
 }
 
+/** Hash som ukjente brukere sjekkes mot. Lagres, for å lage den tar like lang tid som selve sjekken. */
+function dummy_hash(): string {
+    $hash = (string)setting('dummy_hash', '');
+    if ($hash === '' || password_needs_rehash($hash, PASSWORD_DEFAULT)) {
+        $hash = password_hash(random_bytes(16), PASSWORD_DEFAULT);
+        set_setting('dummy_hash', $hash);
+    }
+    return $hash;
+}
+/** Merke for passordet økten ble logget inn med. Nytt passord gir nytt merke, og alle andre økter faller ut. */
+function session_pw_mark(string $pwHash): string { return hash('sha256', $pwHash); }
+/** Behold denne økten etter at brukeren har byttet sitt eget passord. */
+function session_keep(string $pwHash): void {
+    session_regenerate_id(true);
+    $_SESSION['pw'] = session_pw_mark($pwHash);
+}
+
 function attempt_login(string $email, string $pw): bool {
     $u = q1('SELECT * FROM users WHERE email = ? AND active = 1', [$email]);
     // Kjør password_verify også når brukeren ikke finnes, så svartiden ikke avslører hvilke e-poster som finnes
-    $hash = $u['pw_hash'] ?? password_hash(random_bytes(8), PASSWORD_DEFAULT);
+    $dummy = dummy_hash();
+    $hash = $u['pw_hash'] ?? $dummy;
     if (!password_verify($pw, $hash) || !$u) return false;
     if (password_needs_rehash($u['pw_hash'], PASSWORD_DEFAULT)) {
-        exec_sql('UPDATE users SET pw_hash = ? WHERE id = ?', [password_hash($pw, PASSWORD_DEFAULT), $u['id']]);
+        $u['pw_hash'] = password_hash($pw, PASSWORD_DEFAULT);
+        exec_sql('UPDATE users SET pw_hash = ? WHERE id = ?', [$u['pw_hash'], $u['id']]);
     }
     session_regenerate_id(true);
     $_SESSION['uid'] = (int)$u['id'];
+    $_SESSION['pw'] = session_pw_mark($u['pw_hash']);
     $_SESSION['last'] = time();
     unset($_SESSION['csrf']);
     exec_sql("UPDATE users SET last_login = datetime('now') WHERE id = ?", [$u['id']]);
@@ -136,7 +166,9 @@ function attempt_login(string $email, string $pw): bool {
 function current_user(): ?array {
     static $u = false;
     if ($u === false) {
-        $u = empty($_SESSION['uid']) ? null : q1('SELECT id, name, email, role, lang FROM users WHERE id = ? AND active = 1', [$_SESSION['uid']]);
+        $u = empty($_SESSION['uid']) ? null : q1('SELECT id, name, email, role, lang, pw_hash FROM users WHERE id = ? AND active = 1', [$_SESSION['uid']]);
+        if ($u && !hash_equals(session_pw_mark($u['pw_hash']), (string)($_SESSION['pw'] ?? ''))) $u = null;
+        unset($u['pw_hash']);
     }
     return $u;
 }
